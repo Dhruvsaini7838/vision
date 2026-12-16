@@ -7,6 +7,12 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import assert from 'node:assert/strict';
+import {jarvisCommand} from '../voice.js';
+assert.equal(jarvisCommand('Hey Jarvis, calibrate it!',0,10).command,'calibrate');
+const wake=jarvisCommand('Hey Jarvis',0,10).awakeUntil;
+assert.equal(jarvisCommand('zoom in',wake,100).command,'larger');
+assert.equal(jarvisCommand('exit vr',wake,7000).command,null);
+assert.equal(jarvisCommand('calibrate it',0,10).command,null);
 const root=fileURLToPath(new URL('../',import.meta.url));
 const profile=await mkdtemp(path.join(tmpdir(),'skv-smoke-'));
 const chrome=process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -17,7 +23,14 @@ window.probe={
  get stream(){return cam.srcObject?.getVideoTracks()[0]?.id},get ipd(){return settings.ipd},
  get passthrough(){return passthrough},get playerURL(){return yt().src},get stereo(){return headset?.stereo.eyeSep},
  get geometry(){return [camera.aspect,camera.fov]},get orientation(){return camera.quaternion.toArray()},
- object:()=>addObject(), settingsMenu:()=>openHub('Quick settings'),
+ object:()=>addObject(), renderSize:()=>[renderScale,renderMin,headset.target.width],
+ get menuZoom(){return hub.userData.viewZoom||1},get menuPosition(){return hub.position.toArray()},
+ grip:()=>{
+   const sf=headset.surfaces.find(s=>s.panel===hub);
+   const v=sf.mesh.localToWorld(new THREE.Vector3(.39,.5-40/sf.height,0)).project(camera);
+   return [(v.x+1)*W/2,(1-v.y)*H/2];
+ },
+ settingsMenu:()=>openHub('Quick settings'),
  gazeAt:(act)=>{
    for(const surface of headset.surfaces)surface.dirty=true;
    headset.sync();
@@ -31,7 +44,7 @@ window.probe={
    if(!sf)return null;
    const r=sf.regions.find(r=>r.el.dataset.act===act);
    const v=sf.mesh.localToWorld(new THREE.Vector3((r.x+r.w/2)/sf.width-.5,.5-(r.y+r.h/2)/sf.height,0));
-   v.project(eyeIndex?headset.stereo.cameraR:headset.stereo.cameraL);
+   v.project(settings.stereoUI?(eyeIndex?headset.stereo.cameraR:headset.stereo.cameraL):camera);
    return [(eyeIndex+(v.x+1)/2)*W,(1-v.y)*H/2];
  },
  pixels:()=>{const c=gl.getContext(),w=c.drawingBufferWidth,h=c.drawingBufferHeight;
@@ -47,8 +60,8 @@ window.probe={
    const mk=(dx)=>Array.from({length:21},(_,i)=>({x:dx+(i%4)*.015,y:.65-Math.floor(i/4)*.05,z:0}));
    res={landmarks:[mk(.35),mk(.6)],handednesses:[[{categoryName:'Left'}],[{categoryName:'Right'}]]};
    handle(.016);const both=sides;res=null;handle(.016);const recovered=!cur.on&&!pinching;
-   const old=vid.scale.x;startDrag('panel',vid,W/2,H/2);twoHandScale(100);twoHandScale(140);dragTo(W*.65,H*.55);endDrag();
-   const scale=vid.scale.x;vid.scale.setScalar(old);res=original;return {both,recovered,scale,old};
+   const old=vid.userData.viewZoom||1;startDrag('panel',vid,W/2,H/2);twoHandScale(100);twoHandScale(140);dragTo(W*.65,H*.55);endDrag();
+   const scale=vid.userData.viewZoom;vid.userData.viewZoom=old;res=original;return {both,recovered,scale,old};
  }, hub:()=>q(hub,'h2').textContent,launcher:()=>openHub('Apps'),
  get keys(){return kText}, get hitEye(){return headset.hit(W/2,H/2,W,H)?.panel?.element.className},
  get timing(){return {prev,raf,hidden:document.hidden,q:qT.toArray(),beta:ori?.beta,gamma:ori?.gamma,motion:settings.motion,angle:screen.orientation?.angle,alpha:ori?.alpha,vr,active,now:performance.now()}},get frame(){return prev}, bookmark:()=>Array.from(web.element.querySelectorAll('[data-act=wGo]')).map(b=>b.textContent)
@@ -56,14 +69,14 @@ window.probe={
 const server=createServer(async(req,res)=>{
   try{
     const name=new URL(req.url,'http://localhost').pathname.replace(/^\/sk-vision\//,'/').slice(1)||'index.html';
-    if(!['index.html','cast.html','app.js','headset.js','workspace-tools.js','calibration.js'].includes(name)){res.writeHead(204).end();return}
+    if(!['index.html','cast.html','app.js','headset.js','workspace-tools.js','calibration.js','voice.js'].includes(name)){res.writeHead(204).end();return}
     let body=await readFile(path.join(root,name),'utf8');
     if(name==='app.js')body=body.trimEnd().slice(0,-1)+hook+'\n}';
     res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript':'text/html');res.end(body);
   }catch(e){res.writeHead(500).end(e.message)}
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
-const child=spawn(chrome,['--headless=new','--no-first-run','--disable-extensions','--disable-background-networking','--disable-component-update','--remote-debugging-pipe','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-unsafe-swiftshader','--window-size=960,600','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','ignore','pipe','pipe']});
+const child=spawn(chrome,['--headless=new','--no-first-run','--disable-extensions','--disable-background-networking','--disable-component-update','--remote-debugging-pipe','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-unsafe-swiftshader','--window-size=960,600','--force-device-scale-factor=2','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','ignore','pipe','pipe']});
 const pending=new Map(),errors=[];let serial=0,session,buf='';
 function send(method,params={},sessionId=session){
   const id=++serial;return new Promise((ok,no)=>{
@@ -98,10 +111,17 @@ try{
   const {targetId}=await send('Target.createTarget',{url:'about:blank'});
   session=(await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
   await send('Page.bringToFront');await send('Page.enable');await send('Runtime.enable');
+  await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    window.SpeechRecognition=class {
+      start(){window.emitCommand=text=>this.onresult({resultIndex:0,results:[{0:{transcript:text},isFinal:true}]});this.onstart()}
+      abort(){window.emitCommand=null}
+    }`});
   await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/sk-vision/'});
   await until('window.probe && !document.querySelector("#go").disabled');
-  await js("document.querySelector('#prepare').click();const input=document.querySelector('#calibration input');input.value=65;input.dispatchEvent(new Event('input'));document.querySelector('#calibration .done').click()");
+  await js("document.querySelector('#prepare').click();const input=document.querySelector('#calibration input[data-setting=ipd]');input.value=65;input.dispatchEvent(new Event('input'));document.querySelector('#calibration .done').click()");
   assert.equal(await js("JSON.parse(localStorage.getItem('skv-headset-v1')).ipd"),65);
+  await js("document.querySelector('#jarvisStart').click();document.querySelector('#jarvisConsent').click()");
+  await until("document.querySelector('#jarvisStart').textContent==='Stop Jarvis'");
   await js("document.querySelector('#go').click()");
   await until('probe.active && probe.stream && probe.frame>0');const stream=await js('probe.stream');
   assert.equal(await js('probe.vr'),false);assert.ok(await js("document.querySelector('.yt').src.includes('youtube.com/embed')"));
@@ -109,6 +129,7 @@ try{
   await js("document.querySelector('#menu [data-act=headset]').click()");
   await until('probe.vr && probe.stereo===65');
   const [w,h]=await js('probe.size');assert.equal((await js('probe.geometry'))[0],w/h);
+  await js('probe.object()');
   const pixels=await js('probe.pixels()');assert.ok(pixels.sums.every(n=>n>10000));assert.ok(pixels.different>5);
   console.log('PASS shared camera, calibrated stereo projection and nonempty eye pixels',pixels);
   if(process.argv.includes('--live-hands')){
@@ -118,6 +139,19 @@ try{
   await tap('nextPage',1);await until("probe.hub().includes('2 /')");
   await tap('prevPage',0);await until("probe.hub().includes('1 /')");
   console.log('PASS right- and left-eye touch targets act on the same launcher');
+  const menuZoom=await js('probe.menuZoom');
+  await tap('zoomMore',0);await until('probe.menuZoom>'+menuZoom);
+  const pos=await js('probe.menuPosition'),[gx,gy]=await js('probe.grip()');
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:gx,y:gy,button:'left',clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:gx+30,y:gy+15,button:'left',buttons:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:gx+30,y:gy+15,button:'left',clickCount:1});
+  assert.notDeepEqual(await js('probe.menuPosition'),pos);
+  await js("window.emitCommand('Hey Jarvis, calibrate it')");
+  console.log('PASS simulated speech result routed through the microphone opt-in');
+  await until('probe.menuZoom===1 && probe.geometry[1]===58 && probe.renderSize()[0]>1');
+  assert.equal(await js('probe.ipd'),65);
+  const [res,min]=await js('probe.renderSize()');assert.ok(res>=min&&min>=1.4);
+  console.log('PASS sharp rendering floor, larger menu target, grip drag, and clarity preset preserves IPD');
   assert.equal(await js('probe.keyboard()'),'A');
   const gesture=await js('probe.gestureCheck()');assert.equal(gesture.both,'L+R');assert.ok(gesture.recovered);assert.ok(gesture.scale>gesture.old);
   console.log('PASS virtual keyboard edits, synthetic handedness, tracking loss and window scaling');
