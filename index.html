@@ -117,6 +117,17 @@ body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch
 #localFile{display:none}.vrOnly{display:none}body.headset .vrOnly{display:block}
 .panel .pctl{gap:5px}.pctl button{width:64px;min-height:64px;font-size:26px}
 #st{white-space:pre-line}.key{min-width:0;flex:1}.key.wide{min-width:100px}
+#start .card{box-sizing:border-box;width:min(100%,600px);max-width:600px;padding:clamp(16px,4vw,36px);border:1px solid #365264;border-radius:24px;background:linear-gradient(145deg,#102431,#0b111b 65%);box-shadow:0 20px 80px #0007}
+#start h1{font-size:clamp(40px,7vw,60px);letter-spacing:-.055em}#start .mode-buttons{gap:12px}
+#start .mode-buttons button{display:grid;gap:6px;align-content:start;text-align:left;padding:16px;border-radius:15px}
+#start .mode-buttons small{font-size:12px;font-weight:500}#goVR{background:#1b3546;border:1px solid #55849a}
+.phone-icon,.visor-icon{box-sizing:border-box;display:block;height:25px;border:2px solid currentColor;border-radius:5px;margin:0 0 8px}
+.phone-icon{width:17px}.visor-icon{width:43px;background:radial-gradient(circle at 25% 50%,currentColor 0 3px,transparent 4px),radial-gradient(circle at 75% 50%,currentColor 0 3px,transparent 4px)}
+.launch-tools{display:flex;flex-wrap:wrap;gap:6px}#start .launch-tools button{min-height:42px;padding:6px 12px;font-size:14px}
+.use-help{margin:16px 0;color:#d4e5ec}.use-help summary{cursor:pointer;font-weight:600}#start .use-help p{margin:8px 0;font-size:15px}
+#start .seated{margin:12px 0 0;padding-top:12px;border-top:1px solid #35414d;font-size:13px;color:#bbc5ce}
+#start #jarvisState:empty,#start #st:empty{display:none}#start #jarvisState:not(:empty){margin:10px 0;color:var(--acc);font-size:14px}
+@media(orientation:landscape) and (max-height:500px){#start{padding:8px}#start .card{padding:14px 20px}#start h1{font-size:34px}#start .mode-buttons{margin:8px 0}#start .mode-buttons button{grid-template-columns:45px 1fr;gap:2px 8px;padding:10px}.mode-buttons i{grid-row:span 2;align-self:center;margin:0}.use-help{margin:6px 0}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -171,12 +182,14 @@ body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch
 <div id="start">
   <div class="card">
     <h1>SK <span>Vision</span></h1>
-    <p>Floating screens, hand controls and 3D objects in your room.</p>
-    <p>For a headset, sit down and turn your phone sideways. Keep the rear camera clear. Use passthrough while seated. Walking, driving and navigating obstacles are unsafe.</p>
-    <div class="mode-buttons"><button id="go" disabled>Smartphone Mode</button><button id="goVR" disabled>VR Headset Mode</button></div>
-    <button id="prepare" disabled>Calibrate headset</button>
+    <p>Open a workspace in your room. Choose how you’ll view it.</p>
+
+    <div class="mode-buttons"><button id="go" disabled><i class="phone-icon" aria-hidden="true"></i>Smartphone Mode<small>One full-screen view</small></button><button id="goVR" disabled><i class="visor-icon" aria-hidden="true"></i>VR Headset Mode<small>Two landscape eye views</small></button></div>
+    <div class="launch-tools"><button id="prepare" disabled>Calibrate headset</button>
     <button id="startAuto">Auto setup</button>
-    <button id="jarvisStart" disabled>Enable Jarvis</button>
+    <button id="jarvisStart" disabled>Enable Jarvis</button></div>
+    <details class="use-help"><summary>How to control the headset</summary><p>Pinch the Drag strip to move a window. Use Menu + or Zoom + to enlarge it. With Jarvis enabled, say “Hey Jarvis, calibrate it” to bring the menu back in front of you.</p></details>
+    <p class="seated">Use the headset seated, with your phone sideways and the rear camera clear. Walking, driving and navigating obstacles are unsafe.</p>
     <p id="jarvisState" role="status"></p>
     <button id="withoutCam" hidden>Continue without camera</button>
     <div id="st" role="status">Loading renderer…</div>

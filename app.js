@@ -1104,6 +1104,7 @@ const jarvis=setupJarvis(command=>{
     case 'calibrate':autoSetup();break;
     case 'menu':if(active)openHub('Apps');break;
     case 'settings':if(active)openHub('Quick settings');break;
+    case 'bring':if(active){lastWindow.userData.dist=settings.depth;lastWindow.userData.viewZoom=1;front(lastWindow);arrangeDock()}break;
     case 'larger':if(active)zoomPanel(zoomTarget(),1.2);break;
     case 'smaller':if(active)zoomPanel(zoomTarget(),1/1.2);break;
     case 'recenter':if(active){sensorOrigin=null;acts.recenter();if(vr)openHub('Apps')}break;

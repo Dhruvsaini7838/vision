@@ -18,7 +18,7 @@ Open the deployed HTTPS site in current iPhone Safari, Android Chrome or Brave. 
 
 ### Jarvis voice controls
 
-Tap **Enable Jarvis** and grant microphone access before mounting the phone. Look straight ahead and say **“Hey Jarvis, calibrate it.”** The same preset is available from **Auto setup** without a microphone. You can also say **“Hey Jarvis, open menu,” “zoom in,” “zoom out,” “show alignment grid,”** or **“stop listening.”** Include the wake phrase for each command or pause briefly after saying **“Hey Jarvis.”** Browser speech support varies, and the browser may send microphone audio to its speech service. The page stops listening when it goes into the background. [Web Speech API guide](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API)
+Tap **Enable Jarvis** and grant microphone access before mounting the phone. Look straight ahead and say **“Hey Jarvis, calibrate it.”** The same preset is available from **Auto setup** without a microphone. You can also say **“Hey Jarvis, open menu,” “zoom in,” “zoom out,” “bring my screen here,” “show alignment grid,”** or **“stop listening.”** Include the wake phrase for each command or pause briefly after saying **“Hey Jarvis.”** Browser speech support varies, and the browser may send microphone audio to its speech service. The page stops listening when it goes into the background. [Web Speech API guide](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API)
 
 ## Calibrate your headset
 

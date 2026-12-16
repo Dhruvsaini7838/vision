@@ -6,6 +6,7 @@ export function jarvisCommand(transcript, awakeUntil = 0, now = Date.now()) {
   if (!phrase) return {command: null, awakeUntil: wake ? now + 6500 : awakeUntil};
   const commands = {
     'calibrate': 'calibrate', 'calibrate it': 'calibrate', 'auto calibrate': 'calibrate',
+    'bring my screen here': 'bring', 'bring my window here': 'bring', 'bring it here': 'bring',
     'open menu': 'menu', 'show menu': 'menu', 'open apps': 'menu', 'menu': 'menu',
     'settings': 'settings', 'open settings': 'settings',
     'zoom in': 'larger', 'make it bigger': 'larger', 'zoom out': 'smaller', 'make it smaller': 'smaller',
