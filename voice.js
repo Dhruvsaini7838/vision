@@ -1,10 +1,17 @@
 export function jarvisCommand(transcript, awakeUntil = 0, now = Date.now()) {
-  const words = transcript.toLowerCase().replace(/[^a-z ]/g, '').replace(/\s+/g, ' ').trim();
+  const words = transcript.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim();
   const wake = /^hey jarvis\b/.test(words);
   if (!wake && (!awakeUntil || now > awakeUntil)) return {command: null, awakeUntil: 0};
   const phrase = words.replace(/^hey jarvis\s*/, '').replace(/^please\s+|\s+please$/g, '');
   if (!phrase) return {command: null, awakeUntil: wake ? now + 6500 : awakeUntil};
+  const search = phrase.match(/^search (youtube|the web|the internet) for (.+)$/);
+  if (search) return {command: search[1]==='youtube'?'youtubeSearch':'webSearch', query:search[2], awakeUntil:0};
+  const request = phrase.replace(/ and (?:place|put|bring) (?:it |the (?:screen|window) )?(?:right )?in front of me$/, '');
   const commands = {
+    'open youtube':'youtube', 'open the browser':'browser', 'open browser':'browser',
+    'open full menu':'fullMenu', 'open the full menu':'fullMenu', 'show all apps':'fullMenu',
+    'cast a tab':'cast', 'open screen cast':'cast', 'open local cinema':'local',
+    'level the screen':'level', 'level the view':'level', 'next page':'nextPage', 'previous page':'prevPage',
     'calibrate': 'calibrate', 'calibrate it': 'calibrate', 'auto calibrate': 'calibrate',
     'bring my screen here': 'bring', 'bring my window here': 'bring', 'bring it here': 'bring',
     'open menu': 'menu', 'show menu': 'menu', 'open apps': 'menu', 'menu': 'menu',
@@ -13,7 +20,7 @@ export function jarvisCommand(transcript, awakeUntil = 0, now = Date.now()) {
     'recenter': 'recenter', 'recenter view': 'recenter', 'centre view': 'recenter',
     'show grid': 'grid', 'show alignment grid': 'grid', 'exit vr': 'exit', 'stop listening': 'stop'
   };
-  return {command: Object.hasOwn(commands, phrase) ? commands[phrase] : null, awakeUntil: 0};
+  return {command: Object.hasOwn(commands, request) ? commands[request] : null, awakeUntil: 0};
 }
 
 export function setupJarvis(onCommand, onState) {
@@ -60,7 +67,7 @@ export function setupJarvis(onCommand, onState) {
         const result = jarvisCommand(event.results[i][0].transcript, wakeUntil);
         wakeUntil = result.awakeUntil;
         if (result.command === 'stop') { stop(); return; }
-        if (result.command) onCommand(result.command);
+        if (result.command) onCommand(result.command, result.query);
         else if (wakeUntil) onState(true, 'Jarvis is listening for a command');
       }
     };

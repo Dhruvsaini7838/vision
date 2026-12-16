@@ -50,7 +50,7 @@ class Surface {
   }
   paint() {
     const {title,lines=[],rows=[],video,image}=this.describe(this.panel);
-    const w=800, rowH=86, mediaH=(video||image)?420:0, top=80+lines.length*40+mediaH;
+    const w=960, rowH=80, mediaH=(video||image)?480:0, top=80+lines.length*40+mediaH;
     const h=top+rows.length*rowH+16;
     if(this.canvas.width!==w || this.canvas.height!==h){this.texture.dispose();this.canvas.width=w;this.canvas.height=h;}
     const ctx=this.canvas.getContext('2d');

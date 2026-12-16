@@ -128,6 +128,12 @@ body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch
 #start .seated{margin:12px 0 0;padding-top:12px;border-top:1px solid #35414d;font-size:13px;color:#bbc5ce}
 #start #jarvisState:empty,#start #st:empty{display:none}#start #jarvisState:not(:empty){margin:10px 0;color:var(--acc);font-size:14px}
 @media(orientation:landscape) and (max-height:500px){#start{padding:8px}#start .card{padding:14px 20px}#start h1{font-size:34px}#start .mode-buttons{margin:8px 0}#start .mode-buttons button{grid-template-columns:45px 1fr;gap:2px 8px;padding:10px}.mode-buttons i{grid-row:span 2;align-self:center;margin:0}.use-help{margin:6px 0}}
+#destination{color:var(--ink);background:#15202d;max-width:min(440px,85vw);border:1px solid #537084;border-radius:18px;padding:20px}
+body.watching .live-player{padding:0;border:0;background:black}
+body.watching .live-player>:not(.scr),body.watching #menuBtn,body.watching .hudb,body.watching #flatBar span{display:none}
+body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-height:44px}
+#destination h2{margin:0}#destination input{box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:6px 0 14px;color:inherit;background:#0a121c;border:1px solid #668093;border-radius:8px}
+#destinationLink{background:#9ae8f5;color:#11202b}#destinationLink[aria-disabled=true]{opacity:.45}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 </head>
@@ -161,7 +167,7 @@ body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch
     <h3>World</h3>
     <div class="row"><button data-act="room" id="bRoom" class="sel">My room</button><button data-act="space" id="bSpace">Space</button></div>
     <h3>PS5 cast</h3>
-    <div class="row"><input id="castCode" placeholder="4-digit code from Mac" inputmode="numeric" maxlength="4" autocomplete="off"><button data-act="castGo">Connect</button></div>
+    <div class="row"><input id="castCode" placeholder="4-digit code from computer" inputmode="numeric" maxlength="4" autocomplete="off"><button data-act="castGo">Connect</button></div>
     <h3>Browser</h3>
     <div class="row"><input id="wurl" placeholder="Website or search" inputmode="url" autocomplete="off" autocapitalize="off"><button data-act="wOpenUrl">Open</button></div>
     <h3>Screens</h3>
@@ -188,15 +194,22 @@ body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch
     <div class="launch-tools"><button id="prepare" disabled>Calibrate headset</button>
     <button id="startAuto">Auto setup</button>
     <button id="jarvisStart" disabled>Enable Jarvis</button></div>
-    <details class="use-help"><summary>How to control the headset</summary><p>Pinch the Drag strip to move a window. Use Menu + or Zoom + to enlarge it. With Jarvis enabled, say “Hey Jarvis, calibrate it” to bring the menu back in front of you.</p></details>
+    <details class="use-help"><summary>How to control the headset</summary><p>Pinch the Drag strip to move a window. Use Menu + or Zoom + to enlarge it. Say “Hey Jarvis, open full menu” for apps and tools, or “Hey Jarvis, open YouTube and place it in front of me.” To watch a computer tab in both lenses, open the <a href="cast.html" target="_blank" rel="noopener">cast page</a> on your computer.</p></details>
     <p class="seated">Use the headset seated, with your phone sideways and the rear camera clear. Walking, driving and navigating obstacles are unsafe.</p>
     <p id="jarvisState" role="status"></p>
     <button id="withoutCam" hidden>Continue without camera</button>
     <div id="st" role="status">Loading renderer…</div>
   </div>
 </div>
-<button id="orientation" data-act="headset">Rotate to landscape · Exit VR</button>
+<button id="orientation" data-act="headset">Turn on auto-rotate and turn phone sideways · Exit VR</button>
 <dialog id="calibration"><h2>Headset calibration</h2><canvas aria-label="Left and right alignment targets"></canvas><p>Centre each target in its lens. Adjust IPD for virtual depth. Fine-tune with the live grid in Quick settings.</p><div class="sliders"></div><footer><button class="done">Done</button><button class="reset">Reset defaults</button></footer></dialog>
+<dialog id="destination" aria-labelledby="destinationTitle">
+  <h2 id="destinationTitle">Full browser</h2>
+  <p>Use your phone to open a regular browser tab. Return to the SK Vision tab to resume your workspace.</p>
+  <label for="destinationInput">Address or search</label>
+  <input id="destinationInput" type="text" autocomplete="off" enterkeyhint="go">
+  <div class="row"><a id="destinationLink" class="btn" target="_blank" rel="noopener noreferrer">Open in browser</a><button type="button" id="destinationClose">Cancel</button></div>
+</dialog>
 <dialog id="voiceSetup">
   <form method="dialog">
     <h2>Jarvis voice controls</h2>

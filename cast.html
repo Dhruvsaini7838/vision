@@ -25,15 +25,15 @@ video{width:100%;aspect-ratio:16/9;background:#000;border-radius:18px;border:1px
 <body>
 <div class="card">
   <h1>SK Vision <span>Cast</span></h1>
-  <div class="code"><b id="code">····</b><small>On your iPhone in SK Vision: Menu → PS5 cast → type this code → Connect.</small></div>
+  <div class="code"><b id="code">····</b><small>On your phone, choose Full menu → Cast a tab → Enter code. Type the four digits and press Enter.</small></div>
   <ol>
-    <li>Open the <b>PS Remote Play</b> app on this Mac and connect to your PS5.</li>
-    <li>Click <b>Start casting</b> below and pick the <b>PS Remote Play window</b>. In Chrome, choose <b>Entire screen</b> and switch on <b>system audio</b> if you want the sound on your phone.</li>
-    <li>Keep this tab open. Your DualSense stays connected as normal.</li>
+    <li>On your computer, open YouTube, a website or PS Remote Play.</li>
+    <li>Click <b>Start casting</b>. Choose the browser tab or window to show in your headset. For video sound, choose a browser tab and enable tab audio when offered.</li>
+    <li>Keep this page open. Use your computer to navigate the shared tab, choose videos and control playback.</li>
   </ol>
   <div class="row"><button id="go">Start casting</button><button id="stop" class="ghost" hidden>Stop</button><span id="st">Getting a code…</span></div>
   <video id="pv" autoplay muted playsinline></video>
-  <p class="note">Video goes straight from this Mac to your phone over your Wi-Fi. A free PeerJS server only helps the two devices find each other. If the phone can't connect, make sure both are on the same Wi-Fi.</p>
+  <p class="note">Video goes straight from this computer to your phone over your Wi-Fi. A free PeerJS server only helps the two devices find each other. If the phone can't connect, make sure both are on the same Wi-Fi.</p>
 </div>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script>
@@ -78,8 +78,8 @@ function tune(c){
 function callPhone(id){
   const c = peer.call(id, stream, {sdpTransform: preferH264}); calls.push(c);
   setTimeout(() => tune(c), 1500); setTimeout(() => tune(c), 5000);
-  st('Casting to your phone 🎮');
-  c.on('close', () => st('Phone disconnected. It can reconnect with the same code'));
+  st('Casting to your phone');
+  c.on('close', () => st('Phone disconnected. Enter the code again to reconnect'));
 }
 $('#go').onclick = async () => {
   try {

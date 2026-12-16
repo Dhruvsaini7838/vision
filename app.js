@@ -46,6 +46,16 @@ const qT = new THREE.Quaternion(), qz = new THREE.Quaternion(), E = new THREE.Eu
 const sensorBase=new THREE.Quaternion(), sensorDelta=new THREE.Quaternion(), gainAngles=new THREE.Euler();
 const q1 = new THREE.Quaternion(-Math.SQRT1_2, 0, 0, Math.SQRT1_2), Z = new THREE.Vector3(0, 0, 1);
 addEventListener('deviceorientation', e => { if ([e.alpha,e.beta,e.gamma].every(Number.isFinite)) ori=e; });
+const levelAngles=new THREE.Euler(0,0,0,'YXZ');
+function levelPose(quaternion){
+  levelAngles.setFromQuaternion(quaternion,'YXZ');
+  levelAngles.z=0;
+  quaternion.setFromEuler(levelAngles);
+}
+function rebaseMotion(){
+  ori=null;sensorOrigin=null;
+  if(vr)levelPose(camera.quaternion);
+}
 function updCam(){
   if (ori){
     const d = Math.PI / 180, so = (screen.orientation?.angle ?? (Number.isFinite(window.orientation)?window.orientation:0)) * d;
@@ -59,12 +69,14 @@ function updCam(){
       sensorDelta.setFromEuler(gainAngles);
     }
     qT.copy(sensorBase).multiply(sensorDelta);
+    if(vr)levelPose(qT);
     if (camera.quaternion.angleTo(qT) > 0.004) camera.quaternion.slerp(qT, settings.motion);
   }
+  if(vr)levelPose(camera.quaternion);
   camera.updateMatrixWorld();
 }
-screen.orientation?.addEventListener?.('change',()=>{sensorOrigin=null});
-addEventListener('orientationchange',()=>{sensorOrigin=null});
+screen.orientation?.addEventListener?.('change',rebaseMotion);
+addEventListener('orientationchange',rebaseMotion);
 const tv = new THREE.Vector3();
 function scrOf(v){ tv.copy(v).project(effectCamera || camera); return [(tv.x + 1) / 2 * W, (1 - tv.y) / 2 * H, tv.z]; }
 function rayDir(x, y){ return new THREE.Vector3(x / W * 2 - 1, -(y / H) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize(); }
@@ -161,7 +173,7 @@ async function castConnect(code){
   castPeer = new Peer({...PH, config: {iceServers: [{urls: 'stun:stun.l.google.com:19302'}]}});
   castPeer.on('open', id => {
     const c = castPeer.connect('skvision-cast-' + code, {reliable: true});
-    c.on('open', () => { c.send({hello: id}); psSt('Connected to Mac. Waiting for video… (click Start casting on the Mac)'); });
+    c.on('open', () => { c.send({hello: id}); psSt('Connected. Choose Start casting on your computer.'); });
   });
   castPeer.on('call', call => {
     call.answer();
@@ -169,9 +181,9 @@ async function castConnect(code){
       const lowLag = () => { try { for (const r of call.peerConnection.getReceivers()){ if ('jitterBufferTarget' in r) r.jitterBufferTarget = 0; if ('playoutDelayHint' in r) r.playoutDelayHint = 0; } } catch {} };
       lowLag(); setTimeout(lowLag, 2000);
       const first = !castV.srcObject; castV.srcObject = st; castV.play().catch(() => {}); if (first) paintCast(); psSt('Live 🎮 Tap 🔊 Sound once for audio'); });
-    call.on('close', () => psSt('Stream ended. Click Start casting on the Mac again'));
+    call.on('close', () => psSt('Stream ended. Start casting and enter the code again.'));
   });
-  castPeer.on('error', e => psSt(e.type === 'peer-unavailable' ? 'No Mac found with that code. Check the code on the cast page' : 'Connection problem: ' + e.type));
+  castPeer.on('error', e => psSt(e.type === 'peer-unavailable' ? 'No sender found. Check the code on the cast page.' : 'Connection problem: ' + e.type));
 }
 function psSound(){ const v = castV; if (!v.srcObject) return false; v.muted = false; v.volume = 1; v.play().catch(() => {}); q(ps, '.psSnd').textContent = '🔊 On'; return true; }
 const SYMS = [['Apple', 'NASDAQ:AAPL'], ['Nvidia', 'NASDAQ:NVDA'], ['Tesla', 'NASDAQ:TSLA'], ['Bitcoin', 'BITSTAMP:BTCUSD'], ['Ethereum', 'BITSTAMP:ETHUSD'], ['USD/INR', 'FX_IDC:USDINR'], ['Gold', 'TVC:GOLD'], ['Crude oil', 'TVC:USOIL']];
@@ -485,7 +497,7 @@ const APPS = [
   ['Maps', '📍', '#34a853', 'maps'], ['Keyboard', '⌨', '#6c7385', 'kb'], ['Draw', '✎', '#ff4f9a', 'draw'],
   ['Pop game', '🎈', '#ffb020', 'game'], ['3D', '🧊', '#14b8d6', 'obj'], ['Space', '✦', '#6b4cff', 'worldT'],
   ['Weather', '☀', '#f5a623', 'wxHere'], ['Instagram', '◎', '#d62976', 'ext', 'https://instagram.com'],
-  ['X', '𝕏', '#222', 'ext', 'https://x.com'], ['Stocks', '📈', '#0f9d58', 'stHere'], ['Netflix', 'N', '#e50914', 'ext', 'https://www.netflix.com'], ['Snapshot', '📸', '#ff7a1a', 'snap'], ['PS5', '🎮', '#2f5bd3', 'psHere'], ['Settings', '⚙', '#555b6e', 'menu']
+  ['X', '𝕏', '#222', 'ext', 'https://x.com'], ['Stocks', '📈', '#0f9d58', 'stHere'], ['Netflix', 'N', '#e50914', 'ext', 'https://www.netflix.com'], ['Snapshot', '📸', '#ff7a1a', 'snap'], ['Screen cast', '▣', '#2f5bd3', 'psHere'], ['Settings', '⚙', '#555b6e', 'menu']
 ];
 const ringEl = $('#ring');
 ringEl.innerHTML = APPS.map(([n, ic, c, a, u], i) => {
@@ -527,7 +539,7 @@ const acts = {
   kGo: () => { if (!kText.trim()) return toast('Type something first'); openWeb(kText.trim()); front(web); },
   kYT: () => { const id = parseId(kText); if (!id) return toast('Type or paste a YouTube link first'); loadYT(id); front(vid); toast('Tap the video once for sound'); },
   ringClose: () => hideRing(),
-  psHere: () => { front(ps); if (!castV.srcObject) toast('Open the cast page on your Mac, then Menu → PS5 cast'); },
+  psHere: () => { front(ps); if (!castV.srcObject) toast('On your computer open the cast page, then choose Enter code here'); },
   psCode: () => { toggleMenu(true); $('#castCode').focus(); },
   castGo: () => { castConnect($('#castCode').value.trim()); },
   psUnmute: () => { if (!psSound()) toast('Connect to your Mac first'); },
@@ -873,7 +885,9 @@ function flatOn(o){
   if(vr)switchMode(false);
   $('#embedBack').hidden=!fromVR;
   if (flatO) flatOff();
-  flatO = o; o.element.hidden = false; hideRing(); toggleMenu(false);
+  flatO = o; o.element.hidden = false;
+  document.body.classList.toggle('watching',o===vid);o.element.classList.toggle('live-player',o===vid);
+  hideRing(); toggleMenu(false);
   const camEl = css.domElement.firstChild.firstChild, el = o.element;
   flatSaved = {camT: camEl.style.transform, camS: camEl.style.transformStyle, elT: el.style.transform};
   camEl.style.transform = 'none'; camEl.style.transformStyle = 'flat';
@@ -885,8 +899,9 @@ function flatOn(o){
 function fitFlatPanel(){
   if(!flatO)return;
   const el=flatO.element,w=el.offsetWidth,h=el.offsetHeight;
-  const k=Math.min(W*.98/w,Math.max(100,H-100)/h,2);
-  el.style.transform=`translate(${W/2-w/2}px, ${(H-95)/2-h/2}px) scale(${k})`;
+  const availableH=flatO===vid?Math.max(80,H-58):Math.max(100,H-100);
+  const k=Math.min(W*.98/w,availableH/h,2);
+  el.style.transform=`translate(${W/2-w/2}px, ${availableH/2-h/2}px) scale(${k})`;
 }
 addEventListener('resize',fitFlatPanel);
 function flatOff(){
@@ -896,6 +911,7 @@ function flatOff(){
   for (const p of panels) p.element.style.visibility = '';
   $('#gl').style.visibility = '';
   flatO.position.x += .01;   // make the 3D renderer redraw this screen
+  el.classList.remove('live-player');document.body.classList.remove('watching');
   flatO = null; $('#flatBar').hidden = true;
 }
 
@@ -968,7 +984,9 @@ const captions=p=>p===hub?q(hub,'h2').textContent:titles.get(p)||'Window';
 const edit=setupKeyboard(kb,acts,front,()=>vr,t=>{kText=t});
 browserTools=setupBrowser(web,acts,front,edit,toast);
 q(web,'.wtip').textContent='If the page is blank, use Open externally.';
-q(ps,'.psSt').textContent='Open cast.html on your computer, start casting and enter its four-digit code.';
+q(ps,'.psSt').textContent='Open the cast page on your computer, share a browser tab, then choose Enter code.';
+q(web,'.wbar').prepend(button('browserSite','Full browser'),button('psHere','Cast a tab'));
+q(vid,'.bar').prepend(button('watchPhone','Watch on phone'),button('youtubeSite','Search YouTube'),button('psHere','Cast a tab'));
 q(vid,'.bar').append(button('videoURL','Video URL'),button('cinema','Cinema'),button('volumeDown','Vol −'),button('volumeUp','Vol +'));
 const embedPanels=[vid,web,sp,stocks];
 for(const p of embedPanels) {
@@ -1024,7 +1042,14 @@ const shortSettings=['stereoUI','depth','ui','sensitivity','dwell','cursor','ipd
 function renderHub(){
   const bar=q(hub,'.bar');
   const items=[];
-  if(hubTab==='Apps'){
+  if(hubTab==='Full menu'){
+    for(const [act,label] of [
+      ['ytHere','YouTube'],['webHere','Browser'],['psHere','Cast a tab'],['local','Local cinema'],
+      ['launcher','All apps'],['quick','Settings'],['calHub','Calibration'],['levelView','Level view'],
+      ['kb','Keyboard'],['nextWindow','Next window'],['saveNow','Save workspace'],['helpHere','Hand controls']
+    ])items.push(button(act,label));
+  } else if(hubTab==='Apps'){
+    items.push(button('fullMenu','Full menu'));
     for(const [n,, ,act,u] of APPS)items.push(button(act==='menu'?'quick':act,n,u?{u}:{}));
     items.push(button('local','Local cinema'),button('clockHere','Clock'),button('helpHere','Hand controls'));
   } else if(hubTab==='Calibration'){
@@ -1038,11 +1063,13 @@ function renderHub(){
       button('resetLayout','Reset windows'),button('saveNow','Save workspace'),button('nextWindow','Next window'),
       button('castInput','Cast code'),button('brush','Brush ×'+brush),button('saveDraw','Save drawings '+(keepDraw?'on':'off')));
   }
-  const pages=Math.ceil(items.length/9);
+  const pageSize=hubTab==='Full menu'?12:9;
+  const pages=Math.ceil(items.length/pageSize);
   hubPage=(hubPage+pages)%pages;
   q(hub,'h2').textContent=hubTab+' · '+(hubPage+1)+' / '+pages;
-  const displayed=items.slice(hubPage*9,hubPage*9+9);
-  displayed.push(button('prevPage','Previous'),button('nextPage','Next'),button('closeHub','Done'));
+  const displayed=items.slice(hubPage*pageSize,(hubPage+1)*pageSize);
+  if(pages>1)displayed.push(button('prevPage','Previous'),button('nextPage','Next'));
+  displayed.push(button('closeHub','Done'));
   if(vr)displayed.push(button('zoomLess','Menu −'),button('zoomMore','Menu +'));
   const key=b=>[b.dataset.act,b.dataset.k,b.dataset.u].join('|');
   const previous=new Map(Array.from(bar.children,b=>[key(b),b]));
@@ -1054,7 +1081,7 @@ function renderHub(){
   }));
 }
 function refreshDock(){
-  const bar=q(dock,'.bar');bar.replaceChildren(button('launcher','Apps'),button('quick','Settings'),button('zoomMore','Zoom +'),button('headset','Exit VR'));
+  const bar=q(dock,'.bar');bar.replaceChildren(button('fullMenu','Full menu'),button('quick','Settings'),button('zoomMore','Zoom +'),button('headset','Exit VR'));
   if(mode==='draw')bar.append(button('drawColor','Colour'),button('brush','Brush ×'+brush),button('undo','Undo'),button('clearDraw','Clear'),button('penMode',penLine?'Line':'Free'),button('exitMode','Done'));
   if(mode==='game')bar.append(button('exitMode','End game'));
 }
@@ -1069,7 +1096,7 @@ function switchMode(value){
   if(vr===value)return;
   flatOff();resetInput();hub.element.hidden=true;hideRing();toggleMenu(false);vr=value;
   document.body.classList.toggle('headset',vr);if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
-  resize();css.render(scene,camera);
+  rebaseMotion();camera.updateMatrixWorld();resize();css.render(scene,camera);
   if(vr){
     headset??=new Headset(gl,glScene,camera,cam,[hc,fxc,env],panels,describe);
     headset.group.visible=true;refreshDock();arrangeDock();requestLandscape();
@@ -1099,9 +1126,19 @@ function autoSetup(){
   if(vr)openHub('Apps');
   toast('View centered · clarity preset applied');
 }
-const jarvis=setupJarvis(command=>{
+const jarvis=setupJarvis((command,query)=>{
+  if(!active && command!=='calibrate')return;
+  if(flatO && ['youtube','browser','fullMenu','menu','cast','local','settings'].includes(command))flatOff();
   switch(command){
     case 'calibrate':autoSetup();break;
+    case 'youtube':acts.ytHere();break;
+    case 'browser':acts.webHere();break;
+    case 'fullMenu':acts.fullMenu();break;
+    case 'cast':acts.psHere();break;
+    case 'local':acts.local();break;
+    case 'level':acts.levelView();break;
+    case 'nextPage':case 'prevPage':if(!hub.element.hidden)acts[command]();break;
+    case 'webSearch':case 'youtubeSearch':openDestination(command==='youtubeSearch'?'youtube':'web',query);break;
     case 'menu':if(active)openHub('Apps');break;
     case 'settings':if(active)openHub('Quick settings');break;
     case 'bring':if(active){lastWindow.userData.dist=settings.depth;lastWindow.userData.viewZoom=1;front(lastWindow);arrangeDock()}break;
@@ -1123,9 +1160,41 @@ function toggleVoice(){
   if(!jarvis.supported){toast('Voice recognition unavailable · use Auto setup');return}
   $('#voiceSetup').showModal();
 }
+const destination=$('#destination'), destinationInput=$('#destinationInput');
+let destinationMode='web';
+function updateDestination(){
+  const value=destinationInput.value.trim();
+  const link=$('#destinationLink');
+  let target='';
+  if(destinationMode==='youtube'){
+    const id=parseId(value);
+    target=id?'https://www.youtube.com/watch?v='+id:value?'https://www.youtube.com/results?search_query='+encodeURIComponent(value):'https://www.youtube.com/';
+  }else if(value){
+    if(/^https?:\/\//i.test(value)||/^[\w.-]+\.[a-z]{2,}([/:?#]|$)/i.test(value)&&! /\s/.test(value)){
+      try{target=new URL(/^https?:\/\//i.test(value)?value:'https://'+value).href}catch{}
+    }else if(!/^[a-z][\w+.-]*:/i.test(value))target='https://www.google.com/search?q='+encodeURIComponent(value);
+  }
+  if(target)link.href=target;else link.removeAttribute('href');
+  link.setAttribute('aria-disabled',String(!target));
+}
+function openDestination(mode,value){
+  destinationMode=mode;destinationInput.value=value||'';
+  $('#destinationTitle').textContent=mode==='youtube'?'Search YouTube':'Full browser';
+  destinationInput.placeholder=mode==='youtube'?'Video title or YouTube link':'Website address or search';
+  $('#destinationLink').textContent=mode==='youtube'?'Open YouTube':'Open in browser';
+  updateDestination();if(!destination.open)destination.showModal();destinationInput.select();
+}
+destinationInput.oninput=updateDestination;
+destinationInput.onkeydown=e=>{if(e.key==='Enter' && $('#destinationLink').hasAttribute('href'))$('#destinationLink').click()};
+$('#destinationLink').onclick=()=>{if($('#destinationLink').hasAttribute('href'))destination.close()};
+$('#destinationClose').onclick=()=>destination.close();
 const owner=b=>b.closest('.panel')?._obj || lastWindow;
 Object.assign(acts,{
-  autoSetup,voice:toggleVoice,
+  autoSetup,voice:toggleVoice,fullMenu:()=>openHub('Full menu'),
+  levelView:()=>{rebaseMotion();levelPose(camera.quaternion);camera.updateMatrixWorld();if(vr)openHub('Full menu')},
+  youtubeSite:()=>openDestination('youtube',''),
+  browserSite:()=>openDestination('web',browserTools.address.value),
+  watchPhone:()=>flatOn(vid),
   zoomMore:b=>zoomPanel(b.closest('.panel')===hub.element?hub:zoomTarget(),1.2),
   zoomLess:()=>zoomPanel(zoomTarget(),1/1.2),
   pBig:b=>zoomPanel(owner(b),1.2),pSmall:b=>zoomPanel(owner(b),1/1.2),
@@ -1192,22 +1261,27 @@ function describe(p){
   if(p===info)lines.push(...Array.from(p.element.querySelectorAll('p'),n=>n.textContent));
   if(p===ps){lines.push(q(ps,'.psSt').textContent);if(castV.srcObject)movie=castV}
   if(p===media){if(video.currentSrc)movie=video;else lines.push('Choose a video from this device')}
+  if(p===vid || p===web){
+    const actions=p===vid ? ['watchPhone','videoURL','youtubeSite','psHere','maximise','windowClose']
+      : ['browserSite','address','phoneView','psHere','wBack','wForward','nextTab','newTab','windowClose'];
+    lines.push(p===vid?'Watch on phone, or cast a computer tab into both lenses.':browserTools.address.value||'Choose a website or search');
+    const buttons=actions.map(a=>q(p,'[data-act="'+a+'"]'));
+    return {title,lines,rows:chunks(buttons,3)};
+  }
   if(embedPanels.includes(p))lines.push('View on phone opens the live embedded page.');
-  if(p===web)lines.push(browserTools.address.value||'Website or search');
   if(p===stocks)lines.push(q(stocks,'.stTitle').textContent);
-  if(p===vid)lines.push('YouTube · '+ytId);
   if(p===kb){
     lines.push(p.element.dataset.preview||'Type a website, search or link');
     const rows=Array.from(p.element.querySelectorAll('.krow'),r=>Array.from(r.querySelectorAll('button')));
     rows.push(Array.from(q(p,'.pctl').querySelectorAll('button')));return {title,lines,rows};
   }
   const buttons=Array.from(p.element.querySelectorAll('button[data-act],a[data-act]')).filter(b=>b.dataset.act!=='flat');
-  return {title,lines,rows:chunks(buttons,p===hub?3:4),video:movie,image:p===photo?q(photo,'img'):null};
+  return {title,lines,rows:chunks(buttons,4),video:movie,image:p===photo?q(photo,'img'):null};
 }
 for(const p of panels)p.element.addEventListener('surfacechange',()=>{const surface=headset?.surfaces.find(s=>s.panel===p);if(surface)surface.dirty=true});
 function markDock(){dock.element.dispatchEvent(new Event('surfacechange'))}
 function gaze(dt){
-  const use=!$('#voiceSetup').open && ((inputMode==='head'&&!flatO)||(vr&&inputMode==='combined'&&!!ori&&!cur.on));
+  const use=!document.querySelector('dialog[open]') && ((inputMode==='head'&&!flatO)||(vr&&inputMode==='combined'&&!!ori&&!cur.on));
   const target=use?pick(W/2,H/2):null;
   if(target!==gazeEl){gazeEl?.classList.remove('hover');gazeEl=target;target?.classList.add('hover');gazeTime=0;gazeDone=false}
   if(target){if(!gazeDone && (gazeTime+=dt)>=settings.dwell){gazeDone=true;run(target)}}

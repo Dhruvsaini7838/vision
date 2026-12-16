@@ -20,6 +20,16 @@ Open the deployed HTTPS site in current iPhone Safari, Android Chrome or Brave. 
 
 Tap **Enable Jarvis** and grant microphone access before mounting the phone. Look straight ahead and say **“Hey Jarvis, calibrate it.”** The same preset is available from **Auto setup** without a microphone. You can also say **“Hey Jarvis, open menu,” “zoom in,” “zoom out,” “bring my screen here,” “show alignment grid,”** or **“stop listening.”** Include the wake phrase for each command or pause briefly after saying **“Hey Jarvis.”** Browser speech support varies, and the browser may send microphone audio to its speech service. The page stops listening when it goes into the background. [Web Speech API guide](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API)
 
+## Landscape, YouTube and browsing
+
+Allow screen rotation and turn the phone sideways. In headset mode the windows stay level while you look around. Open **Full menu → Level view** if you rotate the phone after launch. **Full menu** on the dock brings YouTube, Browser, Cast a tab, Local cinema and workspace tools into reach. **All apps** opens the paged launcher.
+
+- Say **“Hey Jarvis, open YouTube and place it in front of me.”** Choose **Video URL** to enter a link, then **Watch on phone** to play it with the YouTube controls. Choose **Return to headset** when finished.
+- Choose **Search YouTube** or say **“Hey Jarvis, search YouTube for guitar lessons.”** On the phone, tap **Open YouTube** to see the results.
+- Say **“Hey Jarvis, open browser.”** Select **Full browser**, enter a URL or search, then tap **Open in browser**. The regular mobile browser handles navigation, tabs and sign-in. Switch back to the SK Vision tab to resume.
+- To watch a browser tab **inside both lenses**, open [the cast page](cast.html) on your computer. Click **Start casting**, select your browser tab and enable tab audio if offered. On the phone choose **Full menu → Cast a tab → Enter code**, enter the four digits and press **Enter**. Select **Sound** on the receiving panel for audio. Navigate and play videos on the computer. Availability of captured audio and protected video depends on the browser and provider.
+- More voice commands include **“Hey Jarvis, open full menu,” “Hey Jarvis, cast a tab,” “Hey Jarvis, level the view,”** and **“Hey Jarvis, open local cinema.”**
+
 ## Calibrate your headset
 
 1. On the startup screen, choose **Calibrate headset** before mounting the phone. Set field of view and screen scale, then start with radial correction at zero.
@@ -49,7 +59,7 @@ Use **Settings → Controls** to cycle Combined, Hands and Head. With motion ava
 ## Apps and media
 
 - **Browser and Maps** have a URL bar, built-in search providers, bookmarks, tabs and navigation history. **Type address** opens the virtual keyboard. **View on phone** opens the single live iframe for viewing, and **Open externally** handles sites that block embeds. Embedded-site navigation stays inside the iframe and can differ from the app’s own tab history.
-- **YouTube, Spotify and Markets** keep their service embeds in Smartphone Mode. In VR, their stereo windows expose native SK Vision controls and launch the actual embed via **View on phone**. Use **Return to headset** to go back. YouTube URL input, transport and volume use the existing player integration. Provider permissions, connection, region, autoplay rules and user-activation requirements still apply.
+- **YouTube, Spotify and Markets** keep their service embeds in Smartphone Mode. In VR, their stereo windows expose native SK Vision controls and launch the actual embed via **Watch on phone** for YouTube or **View on phone** for the other apps. Use **Return to headset** to go back. YouTube URL input, transport and volume use the existing player integration. Provider permissions, connection, region, autoplay rules and user-activation requirements still apply.
 - **Local cinema** plays compatible files in a stereo window with the same movie frame in both eyes. It can also display monoscopic equirectangular 360° video around you. Choose the file with a finger tap if the browser requires one. **Cinema** darkens the background.
 - **Screen cast** displays a shared WebRTC video stream in either mode. Open `cast.html` in a desktop browser that supports screen sharing, select a screen or window and enter the four-digit code from the sender in SK Vision. PeerJS signalling and network reachability are required. Audio depends on sender and receiver browser capabilities.
 - **Keyboard** supports QWERTY, letters, numbers, symbols, case, arrows, delete and enter. It can target website, YouTube and cast fields. Press Enter to submit the targeted field. A physical keyboard also works in supported fields. Typed text is not sent to an analytics service. Navigated URLs, bookmarks and the restored workspace are kept locally.
