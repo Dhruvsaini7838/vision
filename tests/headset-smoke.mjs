@@ -13,12 +13,17 @@ const wake=jarvisCommand('Hey Jarvis',0,10).awakeUntil;
 assert.equal(jarvisCommand('zoom in',wake,100).command,'larger');
 assert.equal(jarvisCommand('exit vr',wake,7000).command,null);
 assert.equal(jarvisCommand('calibrate it',0,10).command,null);
+assert.equal(jarvisCommand('Hey Jarvis, open YouTube and place in front of me').command,'youtube');
+assert.equal(jarvisCommand('Hey Jarvis, open the browser and put it in front of me').command,'browser');
 const root=fileURLToPath(new URL('../',import.meta.url));
 const profile=await mkdtemp(path.join(tmpdir(),'skv-smoke-'));
 const chrome=process.env.CHROME_PATH || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const hook=`
 window.probe={
  get active(){return active},get vr(){return vr},get hands(){return !!hl},get inferred(){return lastGood>0},
+ get activeTitle(){return titles.get(lastWindow)}, get centered(){return fwd().dot(lastWindow.position.clone().normalize())},
+ get roll(){return new THREE.Euler().setFromQuaternion(camera.quaternion,'YXZ').z},
+ setRoll:r=>{camera.rotateZ(r);sensorOrigin=null},
  get size(){return [W,H]},get panels(){return panels.length},
  get stream(){return cam.srcObject?.getVideoTracks()[0]?.id},get ipd(){return settings.ipd},
  get passthrough(){return passthrough},get playerURL(){return yt().src},get stereo(){return headset?.stereo.eyeSep},
@@ -152,6 +157,27 @@ try{
   assert.equal(await js('probe.ipd'),65);
   const [res,min]=await js('probe.renderSize()');assert.ok(res>=min&&min>=1.4);
   console.log('PASS sharp rendering floor, larger menu target, grip drag, and clarity preset preserves IPD');
+  await js("emitCommand('Hey Jarvis, open YouTube and place it in front of me')");
+  await until("probe.activeTitle==='YouTube' && probe.centered>.999");
+  await tap('watchPhone',0);await until("!probe.vr && !document.querySelector('#embedBack').hidden");
+  const playerBox=await js("(()=>{const r=document.querySelector('.yt').getBoundingClientRect();return [r.width,r.height,r.left,r.top,r.right<=innerWidth+1,r.bottom<=innerHeight]})()");
+  assert.ok(playerBox[0]>350 && playerBox[1]>200 && playerBox[2]>=-1 && playerBox[3]>=-1 && playerBox[4] && playerBox[5],JSON.stringify(playerBox));
+  await js("document.querySelector('#embedBack').click()");await until('probe.vr');
+  await js("emitCommand('Hey Jarvis, search YouTube for Apollo 11')");
+  assert.equal(await js("document.querySelector('#destinationLink').href"),'https://www.youtube.com/results?search_query=apollo%2011');
+  await js("document.querySelector('#destinationClose').click();emitCommand('Hey Jarvis, open full menu')");
+  await until("probe.hub().startsWith('Full menu')");await tap('webHere',1);
+  await until("probe.activeTitle==='Browser' && probe.centered>.999");
+  await tap('browserSite',0);await until("document.querySelector('#destination').open");
+  await js("const address=document.querySelector('#destinationInput');address.value='example.com';address.dispatchEvent(new Event('input'))");
+  assert.equal(await js("document.querySelector('#destinationLink').href"),'https://example.com/');
+  await js("document.querySelector('#destinationClose').click();emitCommand('Hey Jarvis, cast a tab')");
+  await until("probe.activeTitle==='Screen cast'");
+  for(const roll of [Math.PI/2,-Math.PI/2]){
+    await js('probe.setRoll('+roll+')');await until('Math.abs(probe.roll)<.001');
+  }
+  console.log('PASS upright windows, full menu, centered YouTube, phone player, browser destination and cast controls');
+  await js("document.querySelector('.webp input').value=''");
   assert.equal(await js('probe.keyboard()'),'A');
   const gesture=await js('probe.gestureCheck()');assert.equal(gesture.both,'L+R');assert.ok(gesture.recovered);assert.ok(gesture.scale>gesture.old);
   console.log('PASS virtual keyboard edits, synthetic handedness, tracking loss and window scaling');
