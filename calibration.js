@@ -1,5 +1,6 @@
 // Optical offsets are fractions of one eye viewport. Scene distances use millimetres.
 export const controls = {
+  stereoUI: ['Stereo panels (0 = comfort)', 0, 1, 1, 0],
   ipd: ['Virtual IPD (mm)', 50, 76, 1, 64],
   eyeSpacing: ['Display eye separation', -.15, .15, .005, 0],
   left: ['Left eye horizontal', -.18, .18, .005, 0],
@@ -25,7 +26,7 @@ export const controls = {
   gain: ['Head movement gain', .5, 1.5, .05, 1],
   motion: ['Head response', .1, 1, .05, .4],
   hz: ['Tracking rate (Hz)', 8, 48, 1, 24],
-  quality: ['Camera height (pixels)', 360, 1080, 360, 720]
+  quality: ['Camera height (pixels)', 360, 1080, 360, 1080]
 };
 const key = 'skv-headset-v1';
 const defaults = Object.fromEntries(Object.entries(controls).map(([k,v]) => [k,v[4]]));
@@ -35,10 +36,16 @@ try {
   for (const [k,[,min,max]] of Object.entries(controls))
     if (Number.isFinite(saved?.[k])) settings[k] = Math.max(min, Math.min(max, saved[k]));
 } catch {}
-export function adjust(k, value) {
-  const [,min,max] = controls[k];
-  settings[k] = +Math.max(min, Math.min(max, value)).toFixed(3);
+export function updateSettings(values) {
+  for (const [k,value] of Object.entries(values)) {
+    const [,min,max] = controls[k];
+    settings[k] = +Math.max(min, Math.min(max, value)).toFixed(3);
+  }
   try { localStorage.setItem(key, JSON.stringify(settings)); } catch {}
+}
+export function adjust(k,value) { updateSettings({[k]:value}); }
+export function applyReadabilityPreset() {
+  updateSettings({stereoUI:0, fov:58, scale:1, distortion:0, zoom:1, crop:0, panX:0, panY:0, depth:1400, ui:1.15, quality:1080});
 }
 export function resetCalibration() {
   Object.assign(settings, defaults);
@@ -80,6 +87,7 @@ export function setupCalibration(onChange) {
   for(const [k,[label,min,max,step]] of Object.entries(controls)) {
     const row=document.createElement('label'), input=document.createElement('input'), out=document.createElement('output');
     row.append(label,out,input); list.append(row);
+    input.dataset.setting=k;
     Object.assign(input,{type:'range',min,max,step,value:settings[k]});
     input.oninput=()=>{adjust(k,+input.value);out.value=settings[k];paint();onChange(k)};
     inputs.push([k,input,out]);

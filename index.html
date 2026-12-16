@@ -103,8 +103,8 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 #start{overflow:auto;place-items:safe center}#start .card{width:min(100%,460px)}
 #start .mode-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0 10px}
 #start button{font:600 16px system-ui}#go{width:auto}#goVR{background:#263e50}
-#calibration{background:#101a27;color:var(--ink);border:1px solid #466378;border-radius:18px;width:min(700px,95vw);max-height:92dvh}
-#calibration::backdrop{background:#030710ec}#calibration canvas{width:100%;max-height:32vh;object-fit:contain;background:#000}
+#calibration,#voiceSetup{background:#101a27;color:var(--ink);border:1px solid #466378;border-radius:18px;width:min(700px,95vw);max-height:92dvh}
+#calibration::backdrop,#voiceSetup::backdrop{background:#030710ec}#calibration canvas{width:100%;max-height:32vh;object-fit:contain;background:#000}
 #calibration h2{margin:0 0 8px}#calibration footer{position:sticky;bottom:0;padding:8px;background:#101a27;display:flex;gap:8px}
 .sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;padding:12px 0}
 .sliders label{display:block;font-size:14px}.sliders input{display:block;width:100%;accent-color:var(--acc)}.sliders output{float:right;color:var(--acc)}
@@ -144,7 +144,7 @@ body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch
   <div id="toast"></div>
   <div id="ring" hidden></div>
   <div id="menu" hidden>
-    <div class="row"><button data-act="launcher">Apps</button><button data-act="headset">Enter headset</button><button data-act="fullscreen">Fullscreen</button><button data-act="calibrate">Calibration</button><button data-act="quick">Quick settings</button></div>
+    <div class="row"><button data-act="launcher">Apps</button><button data-act="headset">Enter headset</button><button data-act="fullscreen">Fullscreen</button><button data-act="calibrate">Calibration</button><button data-act="quick">Quick settings</button><button data-act="autoSetup">Auto setup</button><button data-act="voice">Jarvis</button></div>
     <h3>Play</h3>
     <div class="row"><button data-act="draw">Air draw</button><button data-act="game">Pop game</button><button data-act="obj">Add 3D object</button><button data-act="stHere">Stocks</button></div>
     <h3>World</h3>
@@ -175,12 +175,23 @@ body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch
     <p>For a headset, sit down and turn your phone sideways. Keep the rear camera clear. Use passthrough while seated. Walking, driving and navigating obstacles are unsafe.</p>
     <div class="mode-buttons"><button id="go" disabled>Smartphone Mode</button><button id="goVR" disabled>VR Headset Mode</button></div>
     <button id="prepare" disabled>Calibrate headset</button>
+    <button id="startAuto">Auto setup</button>
+    <button id="jarvisStart" disabled>Enable Jarvis</button>
+    <p id="jarvisState" role="status"></p>
     <button id="withoutCam" hidden>Continue without camera</button>
     <div id="st" role="status">Loading renderer…</div>
   </div>
 </div>
 <button id="orientation" data-act="headset">Rotate to landscape · Exit VR</button>
 <dialog id="calibration"><h2>Headset calibration</h2><canvas aria-label="Left and right alignment targets"></canvas><p>Centre each target in its lens. Adjust IPD for virtual depth. Fine-tune with the live grid in Quick settings.</p><div class="sliders"></div><footer><button class="done">Done</button><button class="reset">Reset defaults</button></footer></dialog>
+<dialog id="voiceSetup">
+  <form method="dialog">
+    <h2>Jarvis voice controls</h2>
+    <p>Use your microphone for commands like “Hey Jarvis, calibrate it” or “Hey Jarvis, open menu.” Your browser may send audio to its speech recognition service.</p>
+    <button id="jarvisConsent" type="button">Enable microphone for Jarvis</button>
+    <button>Cancel</button>
+  </form>
+</dialog>
 <input type="file" id="localFile" accept="video/*">
 <script type="module">
 import('./app.js').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check your connection to the Three.js CDN. ' + e.message; });

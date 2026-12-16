@@ -10,6 +10,16 @@ Open the deployed HTTPS site in current iPhone Safari, Android Chrome or Brave. 
 - **VR Headset Mode** draws a landscape view for each lens. Sit down, rotate the phone, clear the rear-camera opening and mount it in the headset. Passthrough is for seated use. Walking, driving and navigating obstacles are unsafe.
 - Switch via **Menu → Enter headset** or the headset’s **Exit VR** button. Desktop users can also press Escape to exit. When motion data is absent, drag empty space in the headset view to look around.
 
+## If headset text is blurry or menus are hard to reach
+
+1. Tap **Auto setup** at startup, or use **Settings → Auto setup** inside the headset. It recenters the workspace, restores a readable window size and asks the camera for 1080p. It preserves your saved IPD and eye-centre offsets. Menus and windows start at matching depths in both eyes for easier reading. Virtual 3D objects still use stereo. **Stereo panels** in Calibration restores stereo depth to the windows.
+2. Pinch and hold the **Drag** strip with your thumb and index finger, or touch and drag it. **Menu +** and **Menu −** resize the launcher. The lower bar's **Zoom +** enlarges the open window. Pinch apart with two hands or two touches on a grabbed window to resize it. Double-tap empty space to bring Apps back into view.
+3. If a calibration target still looks blurry with only one eye open, seat the phone flat and centred and adjust the headset's physical focus, if available. If each eye is sharp on its own but you see two targets together, adjust the eye-centre controls in **Calibrate headset**. Auto setup uses screen size and phone orientation. Your browser cannot measure the headset optics or focus the lenses.
+
+### Jarvis voice controls
+
+Tap **Enable Jarvis** and grant microphone access before mounting the phone. Look straight ahead and say **“Hey Jarvis, calibrate it.”** The same preset is available from **Auto setup** without a microphone. You can also say **“Hey Jarvis, open menu,” “zoom in,” “zoom out,” “show alignment grid,”** or **“stop listening.”** Include the wake phrase for each command or pause briefly after saying **“Hey Jarvis.”** Browser speech support varies, and the browser may send microphone audio to its speech service. The page stops listening when it goes into the background. [Web Speech API guide](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API)
+
 ## Calibrate your headset
 
 1. On the startup screen, choose **Calibrate headset** before mounting the phone. Set field of view and screen scale, then start with radial correction at zero.
@@ -49,7 +59,7 @@ Use **Settings → Controls** to cycle Combined, Hands and Head. With motion ava
 
 ## Browser and hardware limits
 
-The two eye cameras use off-axis stereo for virtual objects and app panels. One rear camera supplies the same real-world picture to both eyes, so real objects have no camera-derived binocular depth. Head movement is rotational. There is no translation or eye sensor input. Lens correction is a radial approximation that must be adjusted for the device and headset.
+The two eye cameras use off-axis stereo for virtual objects. App panels use matching views in the default reading mode, with stereo depth available in Calibration. One rear camera supplies the same real-world picture to both eyes, so real objects have no camera-derived binocular depth. Head movement is rotational. There is no translation or eye sensor input. Lens correction is a radial approximation that must be adjusted for the device and headset.
 
 Mobile browsers differ in orientation lock, immersive fullscreen, motion permission, storage, media decoding and iframe handling. Rotate manually when a browser cannot lock landscape. Protected or cross-origin frames use the phone handoff because their pixels are unavailable to the stereo renderer. Camera and tracking responsiveness depend on the device, lighting and lens alignment.
 

@@ -1,5 +1,6 @@
 import {Headset} from './headset.js';
-import {controls,settings,adjust,resetCalibration,setupCalibration,cameraRect} from './calibration.js';
+import {setupJarvis} from './voice.js';
+import {controls,settings,adjust,resetCalibration,applyReadabilityPreset,setupCalibration,cameraRect} from './calibration.js';
 import {setupBrowser,setupKeyboard,button} from './workspace-tools.js';
 import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
@@ -8,7 +9,7 @@ const $ = s => document.querySelector(s);
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 let vr=false, headset=null, active=false, passthrough=true, grid=false, economical=false, stats=false;
-let inputMode='combined', renderScale=1, effectCamera=null, cinema=false;
+let inputMode='combined', renderScale=1, renderMax=1, renderMin=1, effectCamera=null, cinema=false;
 let W = innerWidth, H = innerHeight;
 const DPR = Math.min(devicePixelRatio || 1, 2);
 const UP = new THREE.Vector3(0, 1, 0);
@@ -26,9 +27,15 @@ function resize(){
   W = vr ? innerWidth/2 : innerWidth; H = innerHeight;
   camera.fov=vr?settings.fov:66;camera.focus=settings.depth;
   camera.aspect = W / H; camera.updateProjectionMatrix();
-  css.setSize(W, H); gl.setSize(innerWidth, H, false);
+  const pixelRatio=Math.min(devicePixelRatio||1,2.5);
+  gl.setPixelRatio(vr?pixelRatio:DPR);
+  css.setSize(W,H);gl.setSize(innerWidth,H,false);
+  renderMax=Math.min(pixelRatio,Math.sqrt(1100000/(W*H)));
+  renderMin=Math.min(renderMax,Math.max(1,renderMax*.72));
+  renderScale=renderMax;
   for (const c of [hc, env, fxc]){ c.width = Math.round(W * (vr?1:DPR)); c.height = Math.round(H * (vr?1:DPR)); }
   for (const x of [hx, ex, fx]) x.setTransform(vr?1:DPR, 0, 0, vr?1:DPR, 0, 0);
+  if(vr&&headset)arrangeDock();
 }
 addEventListener('resize', resize); resize();
 const focal = () => (H / 2) / Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -536,7 +543,7 @@ const acts = {
   resetLayout: () => {
     try { localStorage.removeItem(LKEY); } catch {}
     for(const p of panels){
-      p.scale.setScalar(1);p.userData.prev=null;
+      p.scale.setScalar(1);p.userData.prev=null;p.userData.viewZoom=1;
       p.userData.dist=vr&&p!==hub&&p!==dock?(p===kb?settings.keyboardDepth:settings.depth):p.userData.defaultDist;
     }
     layout();arrangeDock();toast('Window positions and sizes reset');
@@ -563,7 +570,7 @@ const acts = {
 function run(b){
   b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 180);
   const inRing = !!b.closest('#ring');
-  const appChoice=b.closest('.panel')===hub.element && hubTab==='Apps' && !['nextPage','prevPage','closeHub'].includes(b.dataset.act);
+  const appChoice=b.closest('.panel')===hub.element && hubTab==='Apps' && !['nextPage','prevPage','closeHub','zoomMore','zoomLess'].includes(b.dataset.act);
   if(appChoice)hub.element.hidden=true;
   const f = acts[b.dataset.act]; f && f(b);
   if (inRing) hideRing();
@@ -593,7 +600,12 @@ function panelAt(x, y){
 }
 let drag = null;  // {kind:'panel'|'obj', o, ...}
 function startDrag(kind, o, x, y){
-  if (kind === 'panel'){ const c = scrOf(o.position); drag = {kind, o, ox: c[0] - x, oy: c[1] - y, span0: 0}; o.element.classList.add('held'); }
+  if (kind === 'panel'){
+    const c=scrOf(o.position);
+    drag={kind,o,ox:c[0]-x,oy:c[1]-y,span0:0};
+    if(o!==hub&&o!==dock)lastWindow=o;
+    o.element.classList.add('held');
+  }
   else { drag = {kind, o, x0: x, y0: y, ry: o.rotation.y, rx: o.rotation.x, span0: 0}; o.userData.spin = false; }
 }
 function endDrag(){
@@ -606,9 +618,12 @@ function dragTo(x, y){
   else { drag.o.rotation.y = drag.ry + (x - drag.x0) * .012; drag.o.rotation.x = drag.rx + (y - drag.y0) * .012; }
 }
 function twoHandScale(span){
-  if (!drag.span0){ drag.span0 = span; drag.d0 = drag.o.scale.x; }
+  if (!drag.span0){ drag.span0 = span; drag.d0 = vr&&drag.kind==='panel'?(drag.o.userData.viewZoom||1):drag.o.scale.x; }
   const k = span / drag.span0;
-  if (drag.kind === 'panel') drag.o.scale.setScalar(THREE.MathUtils.clamp(drag.d0*k,.4,2));
+  if (drag.kind === 'panel'){
+    if(vr)drag.o.userData.viewZoom=THREE.MathUtils.clamp(drag.d0*k,.6,2);
+    else drag.o.scale.setScalar(THREE.MathUtils.clamp(drag.d0*k,.4,2));
+  }
   else {drag.o.scale.setScalar(THREE.MathUtils.clamp(drag.d0 * k,.3,4));drag.o.position.copy(rayDir(cur.x,cur.y)).multiplyScalar(drag.o.position.length())}
 }
 /* finger fallback on screens and objects */
@@ -658,6 +673,7 @@ let palmT = 0, palmPos = null, palmLock = false, fistT = 0;
 let dwellEl = null, dwellT = 0, dwellDone = null;
 const dwellNeed = () => hoverEl && hoverEl.classList.contains('key') ? .38 : hoverEl && hoverEl.classList.contains('app') ? .4 : .55;
 function pick(x, y){
+  if($('#voiceSetup').open)return null;
   if(vr){const hit=headset.hit(x,y,W,H);return mode==='ui'||hit?.panel===hub||hit?.panel===dock?hit?.button:null}
   const el = document.elementFromPoint(x, y), b = el ? el.closest('[data-act]') : null;
   if (b && mode !== 'ui' && !b.closest('#hud')) return null;   // drawing/game: screens ignore your hand
@@ -814,7 +830,7 @@ function handle(dt){
 const LKEY = 'skv-layout-v1';
 let keepDraw = false; try { keepDraw = localStorage.getItem('skv-keepdraw') === '1'; } catch {}
 const NAMED = {vid, info, clock, wx, web, kb, stocks, sp, ps};
-for (const o of panels) if (o !== vid) o.element.insertAdjacentHTML('beforeend', '<div class="pctl"><button data-act="pSmall" aria-label="Smaller">−</button><button data-act="pBig" aria-label="Bigger">+</button></div>');
+for (const o of panels) o.element.insertAdjacentHTML('beforeend', '<div class="pctl"><button data-act="pSmall" aria-label="Smaller">−</button><button data-act="pBig" aria-label="Bigger">+</button></div>');
 let homeYaw = 0;
 const yawOf = v => Math.atan2(-v.x, -v.z);
 const rel = v => v.clone().applyAxisAngle(UP, -homeYaw).toArray().map(n => Math.round(n));
@@ -822,7 +838,7 @@ const abs = a => new THREE.Vector3().fromArray(a).applyAxisAngle(UP, homeYaw);
 function saveLayout(){
   try {
     const L = {world, yt: ytId, web: browserTools.url(), st: q(stocks, '.stf').getAttribute('src') || '', panels: {}, objs: [], strokes: []};
-    for (const [k, o] of Object.entries(NAMED)) L.panels[k] = {p: rel(o.position), scale:o.scale.x, d: Math.round(o.userData.dist), h: !!o.element.hidden};
+    for (const [k, o] of Object.entries(NAMED)) L.panels[k] = {p: rel(o.position), scale:o.scale.x, viewZoom:o.userData.viewZoom, d: Math.round(o.userData.dist), h: !!o.element.hidden};
     L.objs = objects.map(o => ({k: o.userData.kind, p: rel(o.position), s: +o.scale.x.toFixed(2), r: [+o.rotation.x.toFixed(2), +o.rotation.y.toFixed(2)]}));
     const keyOf = o => Object.keys(NAMED).find(k => NAMED[k] === o);
     L.strokes = !keepDraw ? [] : strokes.slice(-80).map(s => s.panel ? {c: s.c, brush:s.brush,line:s.line, on: keyOf(s.panel), pts: s.pts.map(v => v.toArray().map(n => Math.round(n)))} : {c: s.c, brush:s.brush,line:s.line, pts: s.pts.map(rel)});
@@ -835,7 +851,7 @@ function restoreLayout(){
   if (!L){ layout(); toast('Pinch Play to start, then tap 🔊 (bottom left) for sound'); return false; }
   for (const [k, v] of Object.entries(L.panels || {})){
     const o = NAMED[k]; if (!o || !v.p) continue;
-    o.scale.setScalar(THREE.MathUtils.clamp(v.scale || 1,.4,2));o.userData.visitedInVR=true;o.userData.dist = v.d || o.userData.dist; o.position.copy(abs(v.p)); o.lookAt(0, 0, 0); o.element.hidden = !!v.h;
+    o.userData.viewZoom=THREE.MathUtils.clamp(v.viewZoom||1,.6,2);o.scale.setScalar(THREE.MathUtils.clamp(v.scale || 1,.4,2));o.userData.visitedInVR=true;o.userData.dist = v.d || o.userData.dist; o.position.copy(abs(v.p)); o.lookAt(0, 0, 0); o.element.hidden = !!v.h;
   }
   $('#bWx').textContent = wx.element.hidden ? 'Show weather' : 'Hide weather';
   if(L.web)browserTools.open(L.web,false);
@@ -928,6 +944,7 @@ function snapshot(){
 const hub=makePanel('<h2></h2><div class="bar"></div>',800,'settings',1050);
 const dock=makePanel('<div class="bar"></div>',600,'dock',1450);
 hub.element.hidden=dock.element.hidden=true;
+hub.userData.fit=[.94,.73];dock.userData.fit=[.97,.25];
 let hubTab='Apps', hubPage=0, lastWindow=vid, gazeEl=null,gazeTime=0,gazeDone=false;
 let swipe=null, nextGesture=0, lastToast='',toastUntil=0, showMedia360=false;
 const titles=new Map([[vid,'YouTube'],[info,'Hand controls'],[clock,'Clock'],[wx,'Weather'],[web,'Browser'],[kb,'Keyboard'],[sp,'Spotify'],[stocks,'Markets'],[ps,'Screen cast'],[hub,'Settings'],[dock,'SK Vision']]);
@@ -963,7 +980,8 @@ for(const p of [...Object.values(NAMED),media]){
 }
 function arrangeDock(){
   if(!vr)return;
-  const d=new THREE.Vector3(0,-.48,-1).applyQuaternion(camera.quaternion);
+  camera.updateMatrixWorld();
+  const d=rayDir(W/2,H*.87);
   place(dock,d,dock.userData.dist);dock.element.hidden=false;
 }
 function cycleWindow(delta){
@@ -997,12 +1015,12 @@ function openHub(tab){
   if(vr && flatO)flatOff();
   hubTab=tab;hubPage=0;hideRing();toggleMenu(false);renderHub();front(hub);
   // Keep the menu in front even when a window has been brought very close.
-  const dir=fwd();let nearest=1200;
+  const dir=vr?rayDir(W/2,H*.44):fwd();let nearest=1500;
   for(const p of panels)if(p!==hub&&p!==dock&&!p.element.hidden && p.position.clone().normalize().dot(dir)>.82)nearest=Math.min(nearest,p.position.length());
-  hub.userData.dist=Math.max(320,Math.min(1050,nearest*.85));place(hub,dir,hub.userData.dist);
+  hub.userData.dist=Math.max(330,Math.min(1450,nearest*.85));place(hub,dir,hub.userData.dist);
   arrangeDock();
 }
-const shortSettings=['depth','ui','sensitivity','dwell','cursor','ipd','eyeSpacing','left','right','vertical','distortion','scale','fov','zoom','crop','panX','panY','smoothing','confidence','debounce','hz','motion','gain','quality','keyboardDepth','keyboardSize'];
+const shortSettings=['stereoUI','depth','ui','sensitivity','dwell','cursor','ipd','eyeSpacing','left','right','vertical','distortion','scale','fov','zoom','crop','panX','panY','smoothing','confidence','debounce','hz','motion','gain','quality','keyboardDepth','keyboardSize'];
 function renderHub(){
   const bar=q(hub,'.bar');
   const items=[];
@@ -1010,11 +1028,11 @@ function renderHub(){
     for(const [n,, ,act,u] of APPS)items.push(button(act==='menu'?'quick':act,n,u?{u}:{}));
     items.push(button('local','Local cinema'),button('clockHere','Clock'),button('helpHere','Hand controls'));
   } else if(hubTab==='Calibration'){
-    items.push(button('grid','Grid '+(grid?'on':'off')),button('resetOptics','Reset defaults'));
+    items.push(button('autoSetup','Auto setup'),button('grid','Grid '+(grid?'on':'off')),button('resetOptics','Reset defaults'));
     for(const k of shortSettings){items.push(button('settingMinus',controls[k][0]+' − '+settings[k],{k}),button('settingPlus',controls[k][0]+' +',{k}))}
   } else {
     items.push(button('launcher','Apps'),button('recenter','Recenter'),button('headset',vr?'Exit VR':'Enter VR'),button('handsToggle','Tracking '+(handsPaused?'off':'on')),
-      button('pass','Passthrough '+(passthrough?'on':'off')),button('cameraPower','Camera '+(cam.srcObject?.active?'on':'off')),button('input','Controls · '+inputMode),button('calHub','Calibration'),
+      button('pass','Passthrough '+(passthrough?'on':'off')),button('autoSetup','Auto setup'),button('voice',jarvis.enabled?'Stop Jarvis':'Enable Jarvis'),button('cameraPower','Camera '+(cam.srcObject?.active?'on':'off')),button('input','Controls · '+inputMode),button('calHub','Calibration'),
       button('performance','Reduced graphics '+(economical?'on':'off')),button('perfStats','Frame rate '+(stats?'on':'off')),
       button('volumeDown','Volume −'),button('volumeUp','Volume +'),button('grid','Alignment grid '+(grid?'on':'off')),
       button('resetLayout','Reset windows'),button('saveNow','Save workspace'),button('nextWindow','Next window'),
@@ -1025,6 +1043,7 @@ function renderHub(){
   q(hub,'h2').textContent=hubTab+' · '+(hubPage+1)+' / '+pages;
   const displayed=items.slice(hubPage*9,hubPage*9+9);
   displayed.push(button('prevPage','Previous'),button('nextPage','Next'),button('closeHub','Done'));
+  if(vr)displayed.push(button('zoomLess','Menu −'),button('zoomMore','Menu +'));
   const key=b=>[b.dataset.act,b.dataset.k,b.dataset.u].join('|');
   const previous=new Map(Array.from(bar.children,b=>[key(b),b]));
   bar.replaceChildren(...displayed.map(b=>{
@@ -1035,7 +1054,7 @@ function renderHub(){
   }));
 }
 function refreshDock(){
-  const bar=q(dock,'.bar');bar.replaceChildren(button('launcher','Apps'),button('quick','Settings'),button('headset','Exit VR'));
+  const bar=q(dock,'.bar');bar.replaceChildren(button('launcher','Apps'),button('quick','Settings'),button('zoomMore','Zoom +'),button('headset','Exit VR'));
   if(mode==='draw')bar.append(button('drawColor','Colour'),button('brush','Brush ×'+brush),button('undo','Undo'),button('clearDraw','Clear'),button('penMode',penLine?'Line':'Free'),button('exitMode','Done'));
   if(mode==='game')bar.append(button('exitMode','End game'));
 }
@@ -1060,8 +1079,55 @@ function switchMode(value){
     try{screen.orientation?.unlock?.()}catch{}if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   }
 }
+function zoomPanel(p,factor){
+  if(!vr){resizeP(p,1/factor);return}
+  p.userData.viewZoom=THREE.MathUtils.clamp((p.userData.viewZoom||1)*factor,.6,2);
+}
+const zoomTarget=()=>hub.element.hidden?lastWindow:hub;
+function autoSetup(){
+  applyReadabilityPreset();
+  economical=false;grid=false;sensorOrigin=null;
+  if(!active){st('Clarity preset ready · align each target through its lens if needed');return}
+  resetInput();
+  for(const p of panels){
+    p.userData.viewZoom=1;p.userData.prev=null;
+    if(p===hub||p===dock)continue;
+    p.scale.setScalar(1);
+    p.userData.dist=p===kb?settings.keyboardDepth:settings.depth;
+  }
+  changed('all');homeYaw=yawOf(flatFwd());layout();
+  if(vr)openHub('Apps');
+  toast('View centered · clarity preset applied');
+}
+const jarvis=setupJarvis(command=>{
+  switch(command){
+    case 'calibrate':autoSetup();break;
+    case 'menu':if(active)openHub('Apps');break;
+    case 'settings':if(active)openHub('Quick settings');break;
+    case 'larger':if(active)zoomPanel(zoomTarget(),1.2);break;
+    case 'smaller':if(active)zoomPanel(zoomTarget(),1/1.2);break;
+    case 'recenter':if(active){sensorOrigin=null;acts.recenter();if(vr)openHub('Apps')}break;
+    case 'grid':if(vr){grid=!grid;toast(grid?'Alignment grid on':'Alignment grid off')}break;
+    case 'exit':if(vr)switchMode(false);break;
+  }
+},(enabled,message)=>{
+  $('#jarvisStart').textContent=enabled?'Stop Jarvis':'Enable Jarvis';
+  $('#jarvisState').textContent=message;
+  if(active){toast(message);if(!hub.element.hidden)renderHub()}
+});
+$('#jarvisStart').disabled=!jarvis.supported;
+$('#jarvisConsent').onclick=()=>{$('#voiceSetup').close();jarvis.start()};
+function toggleVoice(){
+  if(jarvis.enabled){jarvis.stop();return}
+  if(!jarvis.supported){toast('Voice recognition unavailable · use Auto setup');return}
+  $('#voiceSetup').showModal();
+}
 const owner=b=>b.closest('.panel')?._obj || lastWindow;
 Object.assign(acts,{
+  autoSetup,voice:toggleVoice,
+  zoomMore:b=>zoomPanel(b.closest('.panel')===hub.element?hub:zoomTarget(),1.2),
+  zoomLess:()=>zoomPanel(zoomTarget(),1/1.2),
+  pBig:b=>zoomPanel(owner(b),1.2),pSmall:b=>zoomPanel(owner(b),1/1.2),
   embedBack:()=>switchMode(true),
   savePhoto:()=>{const a=document.createElement('a');a.download='sk-vision.jpg';a.href=q(photo,'img').src;a.click();toast('Use a finger tap if your browser requests confirmation')},
   fullscreen:async()=>{
@@ -1135,12 +1201,12 @@ function describe(p){
     rows.push(Array.from(q(p,'.pctl').querySelectorAll('button')));return {title,lines,rows};
   }
   const buttons=Array.from(p.element.querySelectorAll('button[data-act],a[data-act]')).filter(b=>b.dataset.act!=='flat');
-  return {title,lines,rows:chunks(buttons,p===hub?3:p===dock?3:4),video:movie,image:p===photo?q(photo,'img'):null};
+  return {title,lines,rows:chunks(buttons,p===hub?3:4),video:movie,image:p===photo?q(photo,'img'):null};
 }
 for(const p of panels)p.element.addEventListener('surfacechange',()=>{const surface=headset?.surfaces.find(s=>s.panel===p);if(surface)surface.dirty=true});
 function markDock(){dock.element.dispatchEvent(new Event('surfacechange'))}
 function gaze(dt){
-  const use=(inputMode==='head'&&!flatO)||(vr&&inputMode==='combined'&&!!ori&&!cur.on);
+  const use=!$('#voiceSetup').open && ((inputMode==='head'&&!flatO)||(vr&&inputMode==='combined'&&!!ori&&!cur.on));
   const target=use?pick(W/2,H/2):null;
   if(target!==gazeEl){gazeEl?.classList.remove('hover');gazeEl=target;target?.classList.add('hover');gazeTime=0;gazeDone=false}
   if(target){if(!gazeDone && (gazeTime+=dt)>=settings.dwell){gazeDone=true;run(target)}}
@@ -1165,32 +1231,68 @@ function motionGestures(P,ext,pd,size){
     swipe={x,y,t:now};nextGesture=now+180;
   }
 }
-let touchState=null;
-$('#gl').addEventListener('pointerdown',e=>{
+let touchState=null, secondTouch=null, lastEmptyTap=0;
+const eyeCanvas=$('#gl');
+function touchSpan(){
+  return Math.hypot(touchState.px-secondTouch.px,touchState.py-secondTouch.py);
+}
+eyeCanvas.addEventListener('pointerdown',e=>{
   if(!vr)return;
-  const {x,y,hit}=headset.touch(e.clientX,e.clientY,W,H);
-  touchState={id:e.pointerId,x,y,hit,px:e.clientX,py:e.clientY};e.target.setPointerCapture(e.pointerId);
+  if(touchState){
+    if(secondTouch||e.pointerType!=='touch'||drag?.kind!=='panel')return;
+    secondTouch={id:e.pointerId,px:e.clientX,py:e.clientY};
+    drag.span0=0;twoHandScale(Math.max(20,touchSpan()));
+    touchState.moved=true;eyeCanvas.setPointerCapture(e.pointerId);
+    return;
+  }
+  const eye=+(e.clientX>=W);
+  const {x,y,hit}=headset.touch(e.clientX,e.clientY,W,H,eye);
+  touchState={id:e.pointerId,eye,hit,px:e.clientX,py:e.clientY,startX:e.clientX,startY:e.clientY,moved:false};
+  eyeCanvas.setPointerCapture(e.pointerId);
   if(mode==='game')touchTip=[x,y];
-  if(!hit?.button&&hit?.panel&&mode==='ui')startDrag('panel',hit.panel,x,y);
-  else if(!hit && mode==='ui'){const o=objAt(x,y);if(o)startDrag('obj',o,x,y)}
+  if(mode!=='ui')return;
+  if(!hit?.button&&hit?.panel)startDrag('panel',hit.panel,x,y);
+  else if(!hit){const o=objAt(x,y);if(o)startDrag('obj',o,x,y)}
 });
-$('#gl').addEventListener('pointermove',e=>{
-  if(!vr||touchState?.id!==e.pointerId)return;
-  if(!ori && !drag && !touchState.hit && mode==='ui'){
-    const yaw=(e.clientX-touchState.px)*.003,pitch=(e.clientY-touchState.py)*.003;
+eyeCanvas.addEventListener('pointermove',e=>{
+  if(!vr||!touchState)return;
+  const finger=[touchState,secondTouch].find(t=>t?.id===e.pointerId);
+  if(!finger)return;
+  if(!ori&&!drag&&!touchState.hit&&mode==='ui'){
+    const yaw=(e.clientX-finger.px)*.003,pitch=(e.clientY-finger.py)*.003;
     camera.rotateOnWorldAxis(UP,yaw);camera.rotateX(pitch);camera.updateMatrixWorld();
   }
-  touchState.px=e.clientX;touchState.py=e.clientY;
-  const {x,y}=headset.touch(e.clientX,e.clientY,W,H);
-  if(drag)dragTo(x,y);if(mode==='game')touchTip=[x,y];
+  finger.px=e.clientX;finger.py=e.clientY;
+  if(secondTouch){if(drag)twoHandScale(Math.max(20,touchSpan()));return}
+  if(Math.hypot(e.clientX-finger.startX,e.clientY-finger.startY)>6)finger.moved=true;
+  const {x,y}=headset.touch(e.clientX,e.clientY,W,H,touchState.eye);
+  if(drag&&finger.moved)dragTo(x,y);
+  if(mode==='game')touchTip=[x,y];
 });
-$('#gl').addEventListener('pointerup',e=>{
-  if(!vr||touchState?.id!==e.pointerId)return;
-  const {hit}=headset.touch(e.clientX,e.clientY,W,H);
-  const b=touchState.hit?.button;touchState=null;endDrag();if(b&&b===hit?.button)run(b);
+eyeCanvas.addEventListener('pointerup',e=>{
+  if(!vr||!touchState)return;
+  if(secondTouch?.id===e.pointerId){
+    secondTouch=null;
+    if(drag){drag.span0=0;const {x,y}=headset.touch(touchState.px,touchState.py,W,H,touchState.eye);
+      const center=scrOf(drag.o.position);drag.ox=center[0]-x;drag.oy=center[1]-y}
+    return;
+  }
+  if(touchState.id!==e.pointerId)return;
+  const {hit}=headset.touch(e.clientX,e.clientY,W,H,touchState.eye);
+  const pressed=touchState.hit?.button,empty=!touchState.hit&&!drag,moved=touchState.moved;
+  touchState=secondTouch=null;endDrag();
+  if(pressed&&pressed===hit?.button&&!moved){run(pressed);return}
+  if(empty&&!hit&&!moved&&mode==='ui'){
+    const now=performance.now();
+    if(now-lastEmptyTap<330 && lastEmptyTap){openHub('Apps');lastEmptyTap=0}
+    else lastEmptyTap=now;
+  }
 });
-addEventListener('pointercancel',()=>{touchState=null;touchDrag=false;endDrag();touchTip=null});
-addEventListener('keydown',e=>{if(vr&&e.key==='Escape')switchMode(false)});
+addEventListener('pointercancel',()=>{touchState=secondTouch=null;touchDrag=false;endDrag();touchTip=null});
+addEventListener('keydown',e=>{
+  if(vr&&e.key==='Escape'){if($('#voiceSetup').open)return;switchMode(false)}
+  if(vr&&e.key.toLowerCase()==='m'&&kb.element.hidden&&!$('#voiceSetup').open)openHub('Apps');
+});
 
 /* ---------- main loop ---------- */
 let prev=performance.now(),renderFrames=0,perfText='',raf=0;
@@ -1208,7 +1310,7 @@ function loop(now){
   if(vr){
     gaze(dt);headset.sync();
     const background=cinema?0:world==='space'?2:passthrough&&cam.readyState>=2?1:0;
-    headset.render(W,H,background,grid,economical?.7:renderScale,(eye,i)=>{
+    headset.render(W,H,background,grid,economical?Math.max(1,renderMax*.55):renderScale,(eye,i)=>{
       effectCamera=eye;drawFx(i?0:dt);effectCamera=null;
     });
   }else{
@@ -1217,7 +1319,7 @@ function loop(now){
   renderFrames++;
   if(now-fpsT>=1000){
     const sec=(now-fpsT)/1000;fps=Math.round(renderFrames/sec);const hz=Math.round(frames/sec);
-    if(vr)renderScale=THREE.MathUtils.clamp(renderScale+(fps<32?-.12:fps>53?.05:0),.65,Math.min(DPR,1.5));
+    if(vr)renderScale=THREE.MathUtils.clamp(renderScale+(fps<28?-.10:fps>50?.08:0),renderMin,renderMax);
     perfText=fps+' fps · tracking '+hz+' Hz';frames=renderFrames=0;fpsT=now;markDock();
     $('#dot').classList.toggle('ok',tips.length>0);
     $('#chipT').textContent=(hl?(sides?'Hands: '+sides:'Show your hand'):'Hands off')+' · '+perfText+(ori?' · Motion on':' · Motion off');
@@ -1274,12 +1376,12 @@ async function start(wantVR,skipCamera=false){
 }
 $('#go').onclick=()=>start(false);$('#goVR').onclick=()=>{start(true);requestLandscape()};
 $('#withoutCam').onclick=()=>{if(requestedVR)requestLandscape();start(requestedVR,true)};
-$('#prepare').onclick=calibrate;ready(true);st('');
+$('#prepare').onclick=calibrate;$('#startAuto').onclick=autoSetup;$('#jarvisStart').onclick=toggleVoice;ready(true);st('');
 document.addEventListener('visibilitychange',()=>{
   if(!active)return;
   if(document.hidden){cam.srcObject?.getVideoTracks().forEach(t=>t.enabled=false);cancelAnimationFrame(raf);raf=0;saveLayout();resetInput()}
   else if(!raf){prev=fpsT=performance.now();frames=renderFrames=0;raf=requestAnimationFrame(loop)}
 });
-addEventListener('pagehide',e=>{if(active)saveLayout();if(!e.persisted){cam.srcObject?.getTracks().forEach(t=>t.stop());hl?.close();castPeer?.destroy();if(localUrl)URL.revokeObjectURL(localUrl)}});
+addEventListener('pagehide',e=>{if(active)saveLayout();if(!e.persisted){if(jarvis.enabled)jarvis.stop();cam.srcObject?.getTracks().forEach(t=>t.stop());hl?.close();castPeer?.destroy();if(localUrl)URL.revokeObjectURL(localUrl)}});
 setInterval(()=>{if(active&&!document.hidden)saveLayout()},3000);
 }

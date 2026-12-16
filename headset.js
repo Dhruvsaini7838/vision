@@ -50,12 +50,14 @@ class Surface {
   }
   paint() {
     const {title,lines=[],rows=[],video,image}=this.describe(this.panel);
-    const w=800, rowH=76, mediaH=(video||image)?420:0, top=68+lines.length*40+mediaH;
+    const w=800, rowH=86, mediaH=(video||image)?420:0, top=80+lines.length*40+mediaH;
     const h=top+rows.length*rowH+16;
     if(this.canvas.width!==w || this.canvas.height!==h){this.texture.dispose();this.canvas.width=w;this.canvas.height=h;}
     const ctx=this.canvas.getContext('2d');
     ctx.fillStyle='#121923';ctx.fillRect(0,0,w,h);ctx.lineWidth=5;ctx.strokeStyle=this.panel.element.matches('.held,.aim')?'#5ee0ff':'#46546a';ctx.strokeRect(2,2,w-4,h-4);
-    ctx.textBaseline='middle';ctx.textAlign='left';text(ctx,title,22,35,w-44,32,true);
+    ctx.textBaseline='middle';ctx.textAlign='left';text(ctx,title,22,39,w-164,37,true);
+    ctx.fillStyle='#263346';ctx.fillRect(w-124,14,105,51);
+    ctx.textAlign='center';text(ctx,'⋮⋮ Drag',w-72,39,86,24,true);ctx.textAlign='left';
     lines.forEach((v,i)=>text(ctx,v,22,82+i*40,w-44,27));
     if(image?.naturalWidth){
       const fit=Math.min((w-32)/image.naturalWidth,mediaH/image.naturalHeight);
@@ -66,7 +68,7 @@ class Surface {
     rows.forEach((row,i)=>row.forEach((el,j)=>{
       const cell=(w-32)/row.length,x=16+j*cell,y=top+i*rowH;
       ctx.fillStyle=el.matches('.flash,.hover,.sel')?'#22596b':'#263346';
-      ctx.fillRect(x+3,y+3,cell-6,rowH-7);ctx.textAlign='center';text(ctx,label(el),x+cell/2,y+rowH/2,cell-17,29);
+      ctx.fillRect(x+3,y+3,cell-6,rowH-7);ctx.textAlign='center';text(ctx,label(el),x+cell/2,y+rowH/2,cell-18,33);
       this.regions.push({x,y,w:cell,h:rowH,el});
     }));
     this.texture.needsUpdate=true;this.width=w;this.height=h;
@@ -84,12 +86,18 @@ class Surface {
     }
     this.dirty=false;
   }
-  sync(scale){
+  sync(scale, camera) {
     const p=this.panel,m=this.mesh;m.visible=!p.element.hidden;
     if(!m.visible)return;
     if(this.dirty)this.paint();
     m.position.copy(p.position);m.quaternion.copy(p.quaternion);
-    m.scale.set(this.width*scale*p.scale.x,this.height*scale*p.scale.y,1);
+    const viewportHeight=2*p.position.length()*Math.tan(T.MathUtils.degToRad(camera.fov/2));
+    const viewportWidth=viewportHeight*camera.aspect;
+    const fit=p.userData.fit || [.87,.8];
+    const zoom=p.userData.viewZoom||1;
+    const fill=Math.min(1,.82*zoom);
+    const size=Math.min(scale*p.scale.x*zoom,viewportWidth*fit[0]*fill/this.width,viewportHeight*fit[1]*fill/this.height);
+    m.scale.set(this.width*size,this.height*size,1);
     m.updateMatrixWorld();
   }
   hit(uv){
@@ -102,6 +110,8 @@ export class Headset {
   constructor(gl,scene,camera,cam,canvases,panels,describe){
     Object.assign(this,{gl,scene,camera,cam});
     this.stereo=new T.StereoCamera();this.group=new T.Group();scene.add(this.group);this.group.visible=false;
+    this.group.matrixAutoUpdate=false;
+    this.centreProjection=new T.Matrix4();
     this.surfaces=panels.map(p=>new Surface(p,describe));
     this.meshes=this.surfaces.map(s=>s.mesh);this.group.add(...this.meshes);
     this.ray=new T.Raycaster();this.ndc=new T.Vector2();
@@ -117,7 +127,7 @@ export class Headset {
     this.quadScene.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,depthTest:false,depthWrite:false})));
   }
   resizeOverlays(){for(const overlay of this.overlays)overlay.dispose()}
-  sync(){for(const surface of this.surfaces)surface.sync(s.ui*(surface.panel.element.matches('.kbp')?s.keyboardSize:1))}
+  sync(){for(const surface of this.surfaces)surface.sync(s.ui*(surface.panel.element.matches('.kbp')?s.keyboardSize:1),this.camera)}
   hit(x,y,w,h,eye){
     const cam=eye??this.camera;
     this.ray.setFromCamera(this.ndc.set(2*x/w-1,1-2*y/h),cam);
@@ -126,10 +136,11 @@ export class Headset {
     const h0=hits[0],surface=h0.object.userData.surface;
     return {panel:surface.panel,button:surface.hit(h0.uv),point:h0.point};
   }
-  touch(x,y,w,h){
-    const eye=+(x>=w), [u,v]=eyeUV(x/w-eye,y/h,eye);
-    const hit=this.hit(u*w,v*h,w,h,eye?this.stereo.cameraR:this.stereo.cameraL);
-    const p=hit?.point || this.ray.ray.at(this.camera.focus,new T.Vector3());
+  touch(x,y,w,h,eye=+(x>=w)){
+    const [u,v]=eyeUV(x/w-eye,y/h,eye);
+    const view=s.stereoUI ? (eye?this.stereo.cameraR:this.stereo.cameraL) : this.camera;
+    const hit=this.hit(u*w,v*h,w,h,view);
+    const p=this.ray.ray.at(this.camera.focus,new T.Vector3());
     const v3=p.clone().project(this.camera);
     return {x:(v3.x+1)*w/2,y:(1-v3.y)*h/2,hit};
   }
@@ -146,6 +157,7 @@ export class Headset {
   render(w,h,background,grid,resolution,drawEffects){
     const gl=this.gl,u=this.uniforms,c=this.camera;
     this.stereo.eyeSep=s.ipd;this.stereo.update(c);
+    if(!s.stereoUI)this.centreProjection.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);
     this.target.setSize(Math.max(1,Math.round(w*resolution)),Math.max(1,Math.round(h*resolution)));
     const r=cameraRect(w,h,this.cam.videoWidth||w,this.cam.videoHeight||h);
     u.cameraBox.value.set(r.x/w,1-(r.y+r.height)/h,r.width/w,r.height/h);
@@ -153,6 +165,11 @@ export class Headset {
     this.overlays[0].needsUpdate=true;if(background===2)this.overlays[2].needsUpdate=true;
     for(const [i,eye] of [this.stereo.cameraL,this.stereo.cameraR].entries()){
       eye.matrixWorldInverse.copy(eye.matrixWorld).invert();eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
+      if(!s.stereoUI){
+        // Keep the same screen projection for panels in both eyes while the scene stays stereo.
+        this.group.matrix.copy(eye.matrixWorld).multiply(eye.projectionMatrixInverse).multiply(this.centreProjection);
+        this.group.matrixWorldNeedsUpdate=true;
+      }
       drawEffects(eye,i);this.overlays[1].needsUpdate=true;
       gl.setRenderTarget(this.target);gl.render(this.scene,eye);
       gl.setRenderTarget(null);
@@ -162,6 +179,9 @@ export class Headset {
       u.offset.value.set(i?s.right+s.eyeSpacing:s.left-s.eyeSpacing,-s.vertical);
       gl.render(this.quadScene,this.quadCam);
       gl.setScissorTest(false);
+    }
+    if(!s.stereoUI){
+      this.group.matrix.identity();this.group.matrixWorldNeedsUpdate=true;this.group.updateMatrixWorld(true);
     }
     gl.setViewport(0,0,Math.round(2*w),h);
   }
