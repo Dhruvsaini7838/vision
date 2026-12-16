@@ -1,0 +1,168 @@
+import * as T from 'three';
+import {settings as s, eyeUV, cameraRect} from './calibration.js';
+
+const vertex = 'varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const fragment = `
+varying vec2 coord;
+uniform sampler2D color, feed, hands, effects, sky;
+uniform vec4 cameraBox;
+uniform vec2 offset;
+uniform float scale, radial, background, grid, aspect;
+vec3 over(vec3 a,vec4 b){return mix(a,b.rgb,b.a);}
+void main(){
+  vec2 p=(coord-.5-offset)*2./scale;
+  vec2 uv=.5+.5*p*(1.+radial*dot(p,p));
+  if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)))){gl_FragColor=vec4(0.,0.,0.,1.);return;}
+  vec2 v=(uv-cameraBox.xy)/cameraBox.zw;
+  vec3 base=vec3(.012,.018,.028);
+  if(background>1.5)base=texture2D(sky,uv).rgb;
+  else if(background>.5 && all(greaterThanEqual(v,vec2(0.))) && all(lessThanEqual(v,vec2(1.))))base=texture2D(feed,v).rgb;
+  vec4 scene=texture2D(color,uv);
+  // Render target stores linear light. Camera and canvas overlays already contain display RGB.
+  scene.rgb=mix(scene.rgb*12.92,1.055*pow(max(scene.rgb,vec3(0.)),vec3(1./2.4))-.055,step(.0031308,scene.rgb));
+  base=over(over(over(base,scene),texture2D(effects,uv)),texture2D(hands,uv));
+  if(grid>.5){
+    vec2 d=(uv-.5)*vec2(aspect,1.);
+    vec2 lines=abs(fract(d*10.+.5)-.5);
+    float target=min(min(abs(d.x),abs(d.y)),abs(length(d)-.1));
+    if(min(lines.x,lines.y)<.015 || target<.0025)base=mix(base,vec3(.37,.88,1.),.85);
+  }
+  gl_FragColor=vec4(base,1.);
+}`;
+function label(el){return el.getAttribute('aria-label') || el.dataset.label || el.textContent.trim() || el.value || 'Open'}
+function text(ctx,str,x,y,max,size=26,accent=false){
+  ctx.font=(accent?'650 ':'500 ')+size+'px system-ui,sans-serif';
+  ctx.fillStyle=accent?'#83e5ff':'#f4f7ff';ctx.fillText(str,x,y,max);
+}
+
+// Each surface references the original controls. Both eyes sample the same texture and media.
+class Surface {
+  constructor(panel, describe) {
+    this.panel=panel; this.describe=describe; this.regions=[];this.dirty=true;
+    this.canvas=document.createElement('canvas'); this.texture=new T.CanvasTexture(this.canvas);
+    this.texture.colorSpace=T.SRGBColorSpace;this.texture.minFilter=T.LinearFilter;this.texture.generateMipmaps=false;
+    this.mesh=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:this.texture}));
+    this.mesh.userData.surface=this;
+    this.mediaMesh=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({color:0xffffff}));
+    this.mesh.add(this.mediaMesh);this.mediaMesh.visible=false;
+    this.observer=new MutationObserver(()=>this.dirty=true);
+    this.observer.observe(panel.element,{subtree:true,attributes:true,childList:true,characterData:true});
+  }
+  paint() {
+    const {title,lines=[],rows=[],video,image}=this.describe(this.panel);
+    const w=800, rowH=76, mediaH=(video||image)?420:0, top=68+lines.length*40+mediaH;
+    const h=top+rows.length*rowH+16;
+    if(this.canvas.width!==w || this.canvas.height!==h){this.texture.dispose();this.canvas.width=w;this.canvas.height=h;}
+    const ctx=this.canvas.getContext('2d');
+    ctx.fillStyle='#121923';ctx.fillRect(0,0,w,h);ctx.lineWidth=5;ctx.strokeStyle=this.panel.element.matches('.held,.aim')?'#5ee0ff':'#46546a';ctx.strokeRect(2,2,w-4,h-4);
+    ctx.textBaseline='middle';ctx.textAlign='left';text(ctx,title,22,35,w-44,32,true);
+    lines.forEach((v,i)=>text(ctx,v,22,82+i*40,w-44,27));
+    if(image?.naturalWidth){
+      const fit=Math.min((w-32)/image.naturalWidth,mediaH/image.naturalHeight);
+      const iw=image.naturalWidth*fit,ih=image.naturalHeight*fit;
+      ctx.drawImage(image,(w-iw)/2,top-(mediaH+ih)/2,iw,ih);
+    }
+    this.regions=[];
+    rows.forEach((row,i)=>row.forEach((el,j)=>{
+      const cell=(w-32)/row.length,x=16+j*cell,y=top+i*rowH;
+      ctx.fillStyle=el.matches('.flash,.hover,.sel')?'#22596b':'#263346';
+      ctx.fillRect(x+3,y+3,cell-6,rowH-7);ctx.textAlign='center';text(ctx,label(el),x+cell/2,y+rowH/2,cell-17,29);
+      this.regions.push({x,y,w:cell,h:rowH,el});
+    }));
+    this.texture.needsUpdate=true;this.width=w;this.height=h;
+    this.mediaMesh.visible=!!video;
+    if(video){
+      if(this.video!==video){
+        this.mediaMesh.material.map?.dispose();
+        const map=new T.VideoTexture(video);map.colorSpace=T.SRGBColorSpace;
+        this.mediaMesh.material.map=map;this.mediaMesh.material.needsUpdate=true;this.video=video;
+      }
+      const ar=video.videoWidth/(video.videoHeight||1)||16/9;
+      const mw=Math.min(w-32,mediaH*ar), mh=mw/ar;
+      this.mediaMesh.scale.set(mw/w,mh/h,1);
+      this.mediaMesh.position.set(0,.5-(top-mediaH/2)/h,.001);
+    }
+    this.dirty=false;
+  }
+  sync(scale){
+    const p=this.panel,m=this.mesh;m.visible=!p.element.hidden;
+    if(!m.visible)return;
+    if(this.dirty)this.paint();
+    m.position.copy(p.position);m.quaternion.copy(p.quaternion);
+    m.scale.set(this.width*scale*p.scale.x,this.height*scale*p.scale.y,1);
+    m.updateMatrixWorld();
+  }
+  hit(uv){
+    const x=uv.x*this.width,y=(1-uv.y)*this.height;
+    return this.regions.find(r=>x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h)?.el;
+  }
+}
+
+export class Headset {
+  constructor(gl,scene,camera,cam,canvases,panels,describe){
+    Object.assign(this,{gl,scene,camera,cam});
+    this.stereo=new T.StereoCamera();this.group=new T.Group();scene.add(this.group);this.group.visible=false;
+    this.surfaces=panels.map(p=>new Surface(p,describe));
+    this.meshes=this.surfaces.map(s=>s.mesh);this.group.add(...this.meshes);
+    this.ray=new T.Raycaster();this.ndc=new T.Vector2();
+    this.cursor=new T.Mesh(new T.RingGeometry(.7,1,32),new T.MeshBasicMaterial({color:0x5ee0ff,depthTest:false}));
+    this.cursor.renderOrder=100;this.group.add(this.cursor);this.cursor.visible=false;
+    this.target=new T.WebGLRenderTarget(1,1,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
+    this.camTexture=new T.VideoTexture(cam);
+    this.overlays=canvases.map(c=>{const t=new T.CanvasTexture(c);t.minFilter=T.LinearFilter;t.generateMipmaps=false;return t});
+    const val=value=>({value});
+    const uniforms={color:val(this.target.texture),feed:val(this.camTexture),hands:val(this.overlays[0]),effects:val(this.overlays[1]),sky:val(this.overlays[2]),
+      cameraBox:val(new T.Vector4(0,0,1,1)),offset:val(new T.Vector2()),scale:val(1),radial:val(0),background:val(0),grid:val(0),aspect:val(1)};
+    this.uniforms=uniforms;this.quadScene=new T.Scene();this.quadCam=new T.Camera();
+    this.quadScene.add(new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({uniforms,vertexShader:vertex,fragmentShader:fragment,depthTest:false,depthWrite:false})));
+  }
+  resizeOverlays(){for(const overlay of this.overlays)overlay.dispose()}
+  sync(){for(const surface of this.surfaces)surface.sync(s.ui*(surface.panel.element.matches('.kbp')?s.keyboardSize:1))}
+  hit(x,y,w,h,eye){
+    const cam=eye??this.camera;
+    this.ray.setFromCamera(this.ndc.set(2*x/w-1,1-2*y/h),cam);
+    const hits=this.ray.intersectObjects(this.meshes.filter(m=>m.visible),false);
+    if(!hits.length)return null;
+    const h0=hits[0],surface=h0.object.userData.surface;
+    return {panel:surface.panel,button:surface.hit(h0.uv),point:h0.point};
+  }
+  touch(x,y,w,h){
+    const eye=+(x>=w), [u,v]=eyeUV(x/w-eye,y/h,eye);
+    const hit=this.hit(u*w,v*h,w,h,eye?this.stereo.cameraR:this.stereo.cameraL);
+    const p=hit?.point || this.ray.ray.at(this.camera.focus,new T.Vector3());
+    const v3=p.clone().project(this.camera);
+    return {x:(v3.x+1)*w/2,y:(1-v3.y)*h/2,hit};
+  }
+  point(x,y,w,h,on,pressed,progress=0,objects=[]){
+    this.cursor.visible=on;if(!on)return;
+    const hit=this.hit(x,y,w,h);
+    const objectHit=objects.length?this.ray.intersectObjects(objects,true)[0]:null;
+    const pos=objectHit && (!hit || objectHit.distance<this.ray.ray.origin.distanceTo(hit.point))
+      ?objectHit.point:hit?.point || this.ray.ray.at(this.camera.focus,new T.Vector3());
+    this.cursor.position.copy(pos);this.cursor.quaternion.copy(this.camera.quaternion);
+    this.cursor.scale.setScalar(pos.distanceTo(this.camera.position)*Math.tan(T.MathUtils.degToRad(this.camera.fov/2))*2/h*(pressed?6:8+progress*4)*s.cursor);
+    this.cursor.material.color.setHex(pressed?0xffbc55:hit?.button?0x5ee0ff:0xffffff);
+  }
+  render(w,h,background,grid,resolution,drawEffects){
+    const gl=this.gl,u=this.uniforms,c=this.camera;
+    this.stereo.eyeSep=s.ipd;this.stereo.update(c);
+    this.target.setSize(Math.max(1,Math.round(w*resolution)),Math.max(1,Math.round(h*resolution)));
+    const r=cameraRect(w,h,this.cam.videoWidth||w,this.cam.videoHeight||h);
+    u.cameraBox.value.set(r.x/w,1-(r.y+r.height)/h,r.width/w,r.height/h);
+    u.background.value=background;u.scale.value=s.scale;u.radial.value=s.distortion;u.grid.value=+grid;u.aspect.value=w/h;
+    this.overlays[0].needsUpdate=true;if(background===2)this.overlays[2].needsUpdate=true;
+    for(const [i,eye] of [this.stereo.cameraL,this.stereo.cameraR].entries()){
+      eye.matrixWorldInverse.copy(eye.matrixWorld).invert();eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
+      drawEffects(eye,i);this.overlays[1].needsUpdate=true;
+      gl.setRenderTarget(this.target);gl.render(this.scene,eye);
+      gl.setRenderTarget(null);
+      // setViewport uses CSS pixels. Scissor limits clearing to the current eye.
+      const start=Math.round(i*w),end=Math.round((i+1)*w);
+      gl.setViewport(start,0,end-start,h);gl.setScissor(start,0,end-start,h);gl.setScissorTest(true);
+      u.offset.value.set(i?s.right+s.eyeSpacing:s.left-s.eyeSpacing,-s.vertical);
+      gl.render(this.quadScene,this.quadCam);
+      gl.setScissorTest(false);
+    }
+    gl.setViewport(0,0,Math.round(2*w),h);
+  }
+}
