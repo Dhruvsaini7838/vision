@@ -1,10 +1,11 @@
-import {PinchGate} from './gestures.js';
+import {PinchGate,AirDoubleGate,indexStraightness} from './gestures.js?v=4.1.0';
+import {TapSelector} from './selection.js?v=4.1.0';
 import {createEnvironments,ENVIRONMENTS} from './environments.js';
 import {Arcade,GAMES} from './arcade.js';
 import {RemoteReceiver,destinationURL} from './remote.js';
-import {Headset} from './headset.js';
-import {setupJarvis} from './voice.js';
-import {controls,settings,adjust,resetCalibration,applyReadabilityPreset,setupCalibration,cameraRect} from './calibration.js';
+import {Headset} from './headset.js?v=4.1.0';
+import {setupJarvis} from './voice.js?v=4.1.0';
+import {controls,settings,adjust,resetCalibration,applyReadabilityPreset,prepareComfortStartup,setupCalibration,cameraRect} from './calibration.js?v=4.1.0';
 import {setupBrowser,setupKeyboard,button} from './workspace-tools.js';
 import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
@@ -13,10 +14,13 @@ const $ = s => document.querySelector(s);
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 let vr=false, headset=null, active=false, passthrough=true, grid=false, economical=false, stats=false;
-let inputMode='combined', renderScale=1, renderMax=1, renderMin=1, effectCamera=null, cinema=false;
+let inputMode='head',selectionMode='double', renderScale=1, renderMax=1, renderMin=1, effectCamera=null, cinema=false;
 let W = innerWidth, H = innerHeight;
 const DPR = Math.min(devicePixelRatio || 1, 2);
 const UP = new THREE.Vector3(0, 1, 0);
+prepareComfortStartup();
+const tapSelector=new TapSelector(1200);let tapHighlight=null;
+const airGate=new AirDoubleGate();let airHighlight=null;
 
 /* ---------- renderers: CSS3D for screens, WebGL for 3D objects ---------- */
 const camera = new THREE.PerspectiveCamera(66, W / H, 1, 20000);
@@ -35,8 +39,8 @@ function resize(){
   const pixelRatio=Math.min(devicePixelRatio||1,2.5);
   gl.setPixelRatio(vr?pixelRatio:DPR);
   css.setSize(W,H);gl.setSize(innerWidth,H,false);
-  renderMax=Math.min(pixelRatio,Math.sqrt(1100000/(W*H)));
-  renderMin=Math.min(renderMax,Math.max(1,renderMax*.72));
+  renderMax=Math.max(1,Math.min(pixelRatio,Math.sqrt(1800000/(W*H))));
+  renderMin=Math.min(renderMax,Math.max(1.25,renderMax*.84));
   renderScale=renderMax;
   for (const c of [hc, env, fxc]){ c.width = Math.round(W * (vr?1:DPR)); c.height = Math.round(H * (vr?1:DPR)); }
   for (const x of [hx, ex, fx]) x.setTransform(vr?1:DPR, 0, 0, vr?1:DPR, 0, 0);
@@ -104,8 +108,13 @@ const vid = makePanel(`
     <button data-act="flat" data-p="vid">👆 Touch</button><button data-act="mute" class="muteB">Sound on</button><button data-act="closer">Bigger</button><button data-act="farther">Smaller</button>
   </div>`, 760, '', 1950);
 const info = makePanel(`
-  <h2>Hand controls</h2>
-  <p><b>Point</b> your index finger at a button to aim</p>
+  <h2>How to select</h2>
+  <p><b>Air double-click</b> Point your index finger, bend and straighten it twice. Amber means first click.</p>
+  <p><b>Double pinch</b> is also available. Close and reopen thumb and index twice.</p>
+  <p><b>Screen double-tap</b> works as a fallback.</p>
+  <p><b>Head gaze</b> in Controls lets you select by looking and holding.</p>
+  <p><b>Home / Close / Clear / Auto</b> are always available at the bottom.</p>
+  <p>Optional hand tracking: point your index finger at a button to aim.</p>
   <p><b>Pinch</b> thumb + index, then release on the same target to click</p>
   <p><b>Pinch + hold</b> on a screen to move it, on a 3D object to spin it</p>
   <p><b>Both hands pinching</b>, pull apart to resize</p>
@@ -201,7 +210,7 @@ function front(o, yOff = 0, yaw = 0){
   const dir=fwd().applyAxisAngle(UP,yaw);
   dir.y+=yOff;dir.normalize();
   if(o!==hub){
-    hub.element.hidden=true;
+    selectedObject=null;hub.element.hidden=true;
     if(vr){
       // Free the viewing direction before bringing a previously distant window forward.
       for(const other of panels){
@@ -360,14 +369,15 @@ const MAKERS = [
     icing.scale.z = .55; icing.position.z = 14; g.add(icing); return g;
   }]
 ];
-let nextObj = 0;
+let nextObj = 0;let selectedObject=null;
 function addObject(kind){
   const k = kind === undefined ? nextObj++ % MAKERS.length : kind, [name, make] = MAKERS[k];
   const g = make(); g.userData.isRoot = true; g.userData.spin = true; g.userData.kind = k;
   if (kind !== undefined){ glScene.add(g); objects.push(g); return g; }
   const n = objects.length, dir = fwd().applyAxisAngle(UP, ((n % 3) - 1) * .12);
   g.position.copy(dir.normalize()).multiplyScalar(850); g.scale.setScalar(.7); g.rotation.set(.3, 0, 0);
-  glScene.add(g); objects.push(g); toast(`${name} added. Pinch + hold to spin it`);
+  glScene.add(g); objects.push(g);selectedObject=g;toast(name+' added. Open Objects to remove it.');
+  return g;
 }
 const ray = new THREE.Raycaster();
 function objAt(x, y){
@@ -559,8 +569,8 @@ const acts = {
   load: () => { const id = parseId($('#url').value); if (!id) return toast('That does not look like a YouTube link'); loadYT(id); toggleMenu(false); toast('Loaded. Pinch Play, then tap Unmute on the video once for sound'); },
   draw: () => { setMode('draw'); toast('Pinch and move to draw. Hand closer = nearer'); },
   game: () => startGame(),
-  obj: () => { addObject(); toggleMenu(false); },
-  clearObj: () => { objects.forEach(disposeObject); objects.length = 0; },
+  obj: () => openHub('Objects'),
+  clearObj: () => clearObjects(),
   col: e => { penColor = e.dataset.c; document.querySelectorAll('.sw').forEach(b => b.classList.toggle('sel', b === e)); },
   pBig: e => resizeP(e.closest('.panel')._obj, 0.85), pSmall: e => resizeP(e.closest('.panel')._obj, 1.18),
   keepDraw: e => { keepDraw = !keepDraw; try { localStorage.setItem('skv-keepdraw', keepDraw ? '1' : ''); } catch {} e.textContent = 'Keep drawings: ' + (keepDraw ? 'On' : 'Off'); },
@@ -569,10 +579,11 @@ const acts = {
   exitMode: () => setMode('ui')
 };
 function run(b){
+  if(!b||!b.isConnected||b.disabled)return;
+  resetAir();
+  tapSelector.reset();if(tapHighlight){tapHighlight.classList.remove('armed');tapHighlight=null}
   b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 180);
   const inRing = !!b.closest('#ring');
-  const appChoice=b.closest('.panel')===hub.element && hubTab==='Apps' && !['nextPage','prevPage','closeHub','zoomMore','zoomLess'].includes(b.dataset.act);
-  if(appChoice)hub.element.hidden=true;
   const f = acts[b.dataset.act]; f && f(b);
   if (inRing) hideRing();
 }
@@ -607,7 +618,7 @@ function startDrag(kind, o, x, y){
     if(o!==hub&&o!==dock)lastWindow=o;
     o.element.classList.add('held');
   }
-  else { drag = {kind, o, x0: x, y0: y, ry: o.rotation.y, rx: o.rotation.x, span0: 0}; o.userData.spin = false; }
+  else { selectedObject=o;drag = {kind, o, x0: x, y0: y, ry: o.rotation.y, rx: o.rotation.x, span0: 0}; o.userData.spin = false; }
 }
 function endDrag(){
   if (!drag) return;
@@ -675,7 +686,7 @@ let dwellEl = null, dwellT = 0, dwellDone = null;
 const dwellNeed = () => hoverEl && hoverEl.classList.contains('key') ? .38 : hoverEl && hoverEl.classList.contains('app') ? .4 : .55;
 function pick(x, y){
   if($('#voiceSetup').open)return null;
-  if(vr){const hit=headset.hit(x,y,W,H);return mode==='ui'||hit?.panel===hub||hit?.panel===dock||hit?.panel===arcadePanel?hit?.button:null}
+  if(vr){const hit=headset.hit(x,y,W,H);return hit?.button||null}
   const el = document.elementFromPoint(x, y), b = el ? el.closest('[data-act]') : null;
   if (b && mode !== 'ui' && !b.closest('#hud,.arcadep')) return null;   // drawing/game: screens ignore your hand
   return b;
@@ -733,26 +744,73 @@ function drawHand(P, size){
     hx.fillStyle = '#001018'; hx.font = '700 15px -apple-system,system-ui,sans-serif'; hx.textAlign = 'center'; hx.textBaseline = 'middle'; hx.fillText(P.side, x, y + 1);
   }
 }
+function setAirHighlight(el){
+  if(airHighlight&&airHighlight!==tapHighlight)airHighlight.classList.remove('armed');
+  airHighlight=el;
+  if(el)el.classList.add('armed');
+}
+function resetAir(){airGate.reset();setAirHighlight(null);}
+function airAim(x,y){
+  const b=pick(x,y);
+  if(b?.isConnected&&!b.disabled&&!b.closest('[hidden]'))return {key:b,button:b,point:[x,y]};
+  const m=mediaHit(x,y);
+  return m?{key:m.panel,media:m,point:[x,y]}:null;
+}
+function handleAir(P,size,pd,hands,dt){
+  const raw=P.world||P.raw?.map(p=>({x:p.x,y:p.y*((cam.videoHeight||H)/(cam.videoWidth||W)),z:p.z??0}));
+  const straight=indexStraightness(raw);
+  const ext=(tip,joint)=>dist(P[0],P[tip])>dist(P[0],P[joint])*1.12;
+  // Do not interpret a deliberately open palm as an index click.
+  const openPalm=ext(12,10)&&ext(16,14)&&ext(20,18);
+  const valid=size>12&&!openPalm&&(selectionMode==='pinchDouble'||Number.isFinite(straight));
+  const pose=selectionMode==='pinchDouble'?(pd>.49*settings.sensitivity?'open':pd<.31*settings.sensitivity?'closed':'neutral'):(straight>=.94?'open':straight<=.89?'closed':'neutral');
+  if(!cur.on){cur.x=P[8][0];cur.y=P[8][1];cur.on=true}
+  const fresh=lastGood>airGate.stamp;
+  // While the index is opening, track the tip. On a bend keep the last
+  // pointed-at position locked so it cannot jump to an adjacent tile.
+  if(pose==='open'||!valid){
+    const f=fresh ? .72 : 0;
+    cur.x+=(P[8][0]-cur.x)*f;cur.y+=(P[8][1]-cur.y)*f;
+  }
+  const aim=pose==='open'?airAim(cur.x,cur.y):null;
+  const result=airGate.update({pose,aim,palm:P[9],scale:size,stamp:lastGood,valid});
+  if(result?.type==='first'){
+    setAirHighlight(result.aim.button||null);toast('First air click detected. Repeat on the same tile.');
+  }else if(result?.type==='activate'){
+    setAirHighlight(null);const a=result.aim;
+    if(a.button?.isConnected&&!a.button.closest('[hidden]'))run(a.button);
+    else if(a.media&&!a.media.panel.element.hidden)mediaAction(a.media);
+  }else if(result?.type==='cancel'||!airGate.first)setAirHighlight(null);
+  const locked=airGate.press?.aim;
+  if(locked){cur.x=locked.point[0];cur.y=locked.point[1];setHover(locked.button||null)}
+  else setHover(aim?.button||null);
+  if(mode==='arcade'){const h=mediaHit(cur.x,cur.y);if(h?.panel===arcadePanel)arcade.move(h.x,h.y)}
+  // No legacy fist, palm, drag, pinch, swipe or dwell actions run in
+  // double-click mode: only explicit click pairs can activate UI.
+  return hands.map(h=>h[8]);
+}
+
 function handle(dt){
   hx.clearRect(0, 0, W, H);
   if(res)trackingRect=cameraRect(W,H,cam.videoWidth||W,cam.videoHeight||H,vr?settings:{zoom:1,crop:0,panX:0,panY:0});
   const hd = (res && (res.handednesses || res.handedness)) || [];
   const hands = ((res && res.landmarks) || []).map((lm, i) => {
     const P = lm.map(toScr), n = hd[i] && hd[i][0] && hd[i][0].categoryName;
-    P.side = n ? (((n === 'Left') !== swapLR) ? 'L' : 'R') : '?'; return P;
+    P.side = n ? (((n === 'Left') !== swapLR) ? 'L' : 'R') : '?'; P.raw=lm;P.world=res.worldLandmarks?.[i];return P;
   });
   hands.sort((a, b) => (b.side === handCfg.pointer) - (a.side === handCfg.pointer));
   sides = hands.map(h => h.side).sort().join('+');
   if (!hands.length || inputMode==='head'){
-    pend=null; pinchGate.reset();if (pinching) pinchEnd(); primarySide='';pinchSample=-Infinity;fistT=0;palmPos=null;dwellDone=dwellEl=null;swipe=null; cur.on = false; palmT = 0; palmLock = false; dwellT = 0; setHover(null); sides = '';
+    resetAir();pend=null; pinchGate.reset();if (pinching) pinchEnd(); primarySide='';pinchSample=-Infinity;fistT=0;palmPos=null;dwellDone=dwellEl=null;swipe=null; cur.on = false; palmT = 0; palmLock = false; dwellT = 0; setHover(null); sides = '';
     if (ringOn){ ringKeep -= dt; if (ringKeep <= 0) hideRing(); }
     for (const o of panels) if(o.element.classList.contains('aim'))o.element.classList.remove('aim');
     return [];
   }
   if (showSkel) hands.forEach(P => drawHand(P, dist(P[0], P[9])));
   const P = hands[0], size = dist(P[0], P[9]) || 1, pd = dist(P[4], P[8]) / size;
-  if(primarySide && primarySide!==P.side){pend=null;pinchGate.reset();pinchEnd();cur.on=false;setHover(null);dwellT=0;dwellDone=dwellEl=null;swipe=null;pinchAt=performance.now()}
+  if(primarySide && primarySide!==P.side){resetAir();pend=null;pinchGate.reset();pinchEnd();cur.on=false;setHover(null);dwellT=0;dwellDone=dwellEl=null;swipe=null;pinchAt=performance.now()}
   primarySide=P.side;
+  if(vr&&isAirMode())return handleAir(P,size,pd,hands,dt);
   const ext = (t, p) => dist(P[0], P[t]) > dist(P[0], P[p]) * 1.12;
   const pointing = ext(8, 6) && !ext(12, 10) && !ext(16, 14) && pd > .42;
 
@@ -830,7 +888,7 @@ function handle(dt){
 }
 
 /* ---------- remember layout (saved on this phone) ---------- */
-const LKEY = 'skv-layout-v1';
+const LKEY = 'skv-layout-v4';
 let keepDraw = false; try { keepDraw = localStorage.getItem('skv-keepdraw') === '1'; } catch {}
 const NAMED = {vid, info, clock, wx, web, kb, stocks, sp, ps};
 for (const o of panels) o.element.insertAdjacentHTML('beforeend', '<div class="pctl"><button data-act="pSmall" aria-label="Smaller">−</button><button data-act="pBig" aria-label="Bigger">+</button></div>');
@@ -865,7 +923,7 @@ function restoreLayout(){
   $('#bKeep').textContent = 'Keep drawings: ' + (keepDraw ? 'On' : 'Off');
   if (keepDraw) for (const s of L.strokes || []){ if (s.on){ if (NAMED[s.on]) strokes.push({c: s.c, brush:s.brush,line:s.line,panel: NAMED[s.on], pts: s.pts.map(a => new THREE.Vector3().fromArray(a))}); } else strokes.push({c: s.c, brush:s.brush,line:s.line,pts: s.pts.map(abs)}); }
   setWorld(L.world);
-  toast('Welcome back. Layout restored. Pinch Play, then tap 🔊 for sound');
+  toast('Welcome back. Workspace restored.');
   return true;
 }
 
@@ -951,10 +1009,10 @@ function snapshot(){
 const hub=makePanel('<h2></h2><div class="bar"></div>',800,'settings',1050);
 const dock=makePanel('<div class="bar"></div>',600,'dock',1450);
 hub.element.hidden=dock.element.hidden=true;
-hub.userData.fit=[.94,.73];dock.userData.fit=[.97,.25];
-let hubTab='Apps', hubPage=0, lastWindow=vid, gazeEl=null,gazeTime=0,gazeDone=false;
-let swipe=null, nextGesture=0, lastToast='',toastUntil=0, showMedia360=false;
-const titles=new Map([[vid,'YouTube'],[info,'Hand controls'],[clock,'Clock'],[wx,'Weather'],[web,'Browser'],[kb,'Keyboard'],[sp,'Spotify'],[stocks,'Markets'],[ps,'Remote browser / cast'],[hub,'Settings'],[dock,'SK Vision']]);
+hub.userData.fit=[.98,.88];hub.userData.priority=3;dock.userData.fit=[.97,.23];dock.userData.priority=2;
+let hubTab='Home', hubPage=0, lastWindow=vid, gazeEl=null,gazeTime=0,gazeDone=false,gazeLock=null;
+let swipe=null, nextGesture=0, lastToast='',toastUntil=0, showMedia360=false;let voiceState='Mic off';
+const titles=new Map([[vid,'YouTube'],[info,'How to select'],[clock,'Clock'],[wx,'Weather'],[web,'Browser'],[kb,'Keyboard'],[sp,'Spotify'],[stocks,'Markets'],[ps,'Remote browser / cast'],[hub,'Settings'],[dock,'SK Vision']]);
 const photo=makePanel('<img alt="Captured left-eye view" style="width:100%"><div class="bar"><button data-act="savePhoto">Save picture</button><button data-act="windowClose">Close</button></div>',800,'photo',1300);
 photo.element.hidden=true;titles.set(photo,'Snapshot');
 const media=makePanel('<video playsinline controls style="width:100%;max-height:460px;background:black"></video><div class="bar"></div>',800,'localmedia',1500);
@@ -967,7 +1025,7 @@ const arcade=new Arcade(arcadeCanvas,t=>{arcadeStatus=t;arcadePanel.element.disp
 q(arcadePanel,'.bar').append(button('arcadeRestart','Restart'),button('arcadePause','Pause / resume'),button('arcadeAudio','Enable sound'),button('arcadeShoot','Action'),button('arcadeMenu','Games'),button('arcadeExit','Exit game'));
 function mediaHit(x,y){if(!vr)return null;const h=headset.hit(x,y,W,H);return h?.media?{panel:h.panel,...h.media}:null}
 function mediaAction(h){if(h.panel===ps){if(!remote.send('click',{x:h.x,y:h.y}))toast('View-only cast or no browser connected')}else if(h.panel===arcadePanel)arcade.click(h.x,h.y)}
-function startArcade(id){setMode('arcade');arcade.start(id);titles.set(arcadePanel,GAMES.find(g=>g[0]===id)[1]);front(arcadePanel);arcadePanel.element.dispatchEvent(new Event('surfacechange'));toast('Point to steer. Release a pinch or tap to act.')}
+function startArcade(id){setMode('arcade');arcade.start(id);titles.set(arcadePanel,GAMES.find(g=>g[0]===id)[1]);front(arcadePanel);arcadePanel.element.dispatchEvent(new Event('surfacechange'));toast('Aim to steer. Tap or press controller A to act.')}
 arcadeCanvas.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();arcade.enableAudio();const b=arcadeCanvas.getBoundingClientRect();arcade.click((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)});
 arcadeCanvas.addEventListener('pointermove',e=>{const b=arcadeCanvas.getBoundingClientRect();arcade.move((e.clientX-b.left)/b.width,(e.clientY-b.top)/b.height)});
 const remoteText=document.createElement('input');remoteText.type='text';
@@ -1011,7 +1069,7 @@ for(const p of [...Object.values(NAMED),media]){
 function arrangeDock(){
   if(!vr)return;
   camera.updateMatrixWorld();
-  const d=rayDir(W/2,H*.87);
+  const d=rayDir(W/2,H*.78);
   place(dock,d,dock.userData.dist);dock.element.hidden=false;
 }
 function cycleWindow(delta){
@@ -1041,20 +1099,28 @@ const calibrate=setupCalibration(changed);
 function setVolume(delta){
   volume=THREE.MathUtils.clamp(volume+delta,0,100);ytCmd('setVolume',[volume]);video.volume=castV.volume=volume/100;toast('Player volume '+volume+'%');
 }
-function openHub(tab){
+function openHub(tab='Home'){
+  resetAir();
   if(vr && flatO)flatOff();
-  hubTab=tab;hubPage=0;hideRing();toggleMenu(false);renderHub();front(hub);
+  tapSelector.reset();hubTab=tab;hubPage=0;hideRing();toggleMenu(false);renderHub();front(hub);
   // Keep the menu in front even when a window has been brought very close.
-  const dir=vr?rayDir(W/2,H*.44):fwd();let nearest=1500;
+  const dir=vr?rayDir(W/2,H*.43):fwd();let nearest=1500;
   for(const p of panels)if(p!==hub&&p!==dock&&!p.element.hidden && p.position.clone().normalize().dot(dir)>.82)nearest=Math.min(nearest,p.position.length());
   hub.userData.dist=Math.max(330,Math.min(1450,nearest*.85));place(hub,dir,hub.userData.dist);
   arrangeDock();
 }
-const shortSettings=['handDwell','headDwell','stereoUI','depth','ui','sensitivity','dwell','cursor','ipd','eyeSpacing','left','right','vertical','distortion','scale','fov','zoom','crop','panX','panY','smoothing','confidence','debounce','hz','motion','gain','quality','keyboardDepth','keyboardSize'];
+const shortSettings=['comfortView','handDwell','headDwell','stereoUI','depth','ui','sensitivity','dwell','cursor','ipd','eyeSpacing','left','right','vertical','distortion','scale','fov','zoom','crop','panX','panY','smoothing','confidence','debounce','hz','motion','gain','quality','keyboardDepth','keyboardSize'];
 function renderHub(){
   const bar=q(hub,'.bar');
   const items=[];
-  if(hubTab==='Environments'){for(const [id,name] of ENVIRONMENTS)items.push(button('envSelect',name,{id}));}
+  if(hubTab==='Home'){
+    for(const [a,l,i] of [['calHub','Calibrate','OPTICS'],['input','Controls','SETUP'],['arcadeMenu','Games','PLAY'],['environments','Environments','WORLD'],['webHere','Browser','WEB'],['objectMenu','3D objects','3D'],['ytHere','YouTube','PLAY'],['local','Local cinema','FILM'],['quick','Settings','SETUP'],['launcher','All apps','APPS'],['voiceMenu','Jarvis / mic','SETUP'],['remoteOpen','Remote browser','LINK'],['closeActive','Close active','CLOSE'],['clearScene','Clear scene','RESET']])items.push(button(a,l,{icon:i}));
+  } else if(hubTab==='Objects'){
+    items.push(button('addObj','Add object'),button('removeObj','Remove last / selected'),button('clearObjects','Remove ALL objects'));
+    for(const [i,m] of MAKERS.entries())items.push(button('spawnObject',m[0],{id:String(i)}));
+  } else if(hubTab==='Voice'){
+    items.push(button('voiceListen','Start mic'),button('voicePush','One command'),button('voiceStop','Stop mic'),button('autoSetup','Calibrate now'),button('recenter','Recenter'),button('clearScene','Clear scene'));
+  } else if(hubTab==='Environments'){for(const [id,name] of ENVIRONMENTS)items.push(button('envSelect',name,{id}));}
   else if(hubTab==='Browser controls'){for(const b of remoteBar.querySelectorAll('button'))items.push(button(b.dataset.act,b.textContent));items.push(button('remoteOpen','Return to browser'));}
   else if(hubTab==='Games'){for(const [id,name] of GAMES)items.push(button('arcadeStart',name,{id}));items.push(button('game','Original balloon pop'));}
   else if(hubTab==='Full menu'){
@@ -1066,46 +1132,56 @@ function renderHub(){
   } else if(hubTab==='Apps'){
     items.push(button('fullMenu','Full menu'));
     for(const [n,, ,act,u] of APPS)items.push(button(act==='menu'?'quick':act,n,u?{u}:{}));
-    items.push(button('local','Local cinema'),button('clockHere','Clock'),button('helpHere','Hand controls'));
+    items.push(button('local','Local cinema'),button('clockHere','Clock'),button('helpHere','How to select'));
   } else if(hubTab==='Alignment'){
-    items.push(button('grid','Grid '+(grid?'on':'off')),button('autoSetup','Clarity preset'),button('resetOptics','Reset optics'));
+    items.push(button('grid','Grid '+(grid?'on':'off')),button('autoSetup','Auto clarity'),button('resetOptics','Reset optics'),button('comfortToggle',settings.comfortView?'Matching eyes: ON':'Matching eyes: OFF'));
     for(const k of ['eyeSpacing','vertical','left','right','scale','distortion','ipd','fov']){items.push(button('settingMinus',controls[k][0]+' − '+settings[k],{k}),button('settingPlus',controls[k][0]+' +',{k}))}items.push(button('advancedCal','Advanced calibration'));
   } else if(hubTab==='Calibration'){
     items.push(button('autoSetup','Auto setup'),button('grid','Grid '+(grid?'on':'off')),button('resetOptics','Reset defaults'));
     for(const k of shortSettings){items.push(button('settingMinus',controls[k][0]+' − '+settings[k],{k}),button('settingPlus',controls[k][0]+' +',{k}))}
+  } else if(hubTab==='Controls'){
+    for(const [v,l] of [['air','Air double-click'],['pinchDouble','Double pinch'],['double','Screen double-tap'],['dwell','Hands-free gaze'],['single','Screen single-tap'],['pinch','Classic pinch']]){const b=button('selectMethod',l,{id:v});b.classList.toggle('sel',selectionMode===v);items.push(b)}
+    items.push(button('voiceMenu','Jarvis / mic'),button('helpHere','How to select'));
   } else {
     items.push(button('launcher','Apps'),button('recenter','Recenter'),button('headset',vr?'Exit VR':'Enter VR'),button('handsToggle','Tracking '+(handsPaused?'off':'on')),
-      button('pass','Passthrough '+(passthrough?'on':'off')),button('autoSetup','Auto setup'),button('voice',jarvis.enabled?'Stop Jarvis':'Enable Jarvis'),button('cameraPower','Camera '+(cam.srcObject?.active?'on':'off')),button('input','Controls · '+inputMode),button('calHub','Calibration'),
+      button('pass','Passthrough '+(passthrough?'on':'off')),button('autoSetup','Auto setup'),button('voice',jarvis.enabled?'Stop Jarvis':'Enable Jarvis'),button('cameraPower','Camera '+(cam.srcObject?.active?'on':'off')),button('input','Control method'),button('calHub','Calibration'),
       button('performance','Reduced graphics '+(economical?'on':'off')),button('perfStats','Frame rate '+(stats?'on':'off')),
       button('volumeDown','Volume −'),button('volumeUp','Volume +'),button('grid','Alignment grid '+(grid?'on':'off')),
       button('resetLayout','Reset windows'),button('saveNow','Save workspace'),button('nextWindow','Next window'),
       button('castInput','Cast code'),button('brush','Brush ×'+brush),button('saveDraw','Save drawings '+(keepDraw?'on':'off')));
   }
-  const pageSize=hubTab==='Full menu'?12:hubTab==='Alignment'?12:9;
+  const pageSize=6;
   const pages=Math.ceil(items.length/pageSize);
   hubPage=(hubPage+pages)%pages;
-  q(hub,'h2').textContent=hubTab+' · '+(hubPage+1)+' / '+pages;
+  q(hub,'h2').textContent=hubTab+'   '+(hubPage+1)+' / '+pages;
   const displayed=items.slice(hubPage*pageSize,(hubPage+1)*pageSize);
   if(pages>1)displayed.push(button('prevPage','Previous'),button('nextPage','Next'));
-  displayed.push(button('closeHub','Done'));
-  if(vr)displayed.push(button('zoomLess','Menu −'),button('zoomMore','Menu +'));
+  displayed.push(button('homeMenu','Home'),button('closeHub','Close'));
   const key=b=>[b.dataset.act,b.dataset.k,b.dataset.u,b.dataset.id].join('|');
   const previous=new Map(Array.from(bar.children,b=>[key(b),b]));
   bar.replaceChildren(...displayed.map(b=>{
     const retained=previous.get(key(b));
     if(!retained)return b;
-    if(retained.textContent!==b.textContent)retained.textContent=b.textContent;
+    if(retained.textContent!==b.textContent)retained.textContent=b.textContent;retained.classList.toggle('sel',b.classList.contains('sel'));
     return retained;
   }));
 }
 function refreshDock(){
-  const bar=q(dock,'.bar');bar.replaceChildren(button('fullMenu','Full menu'),button('quick','Settings'),button('zoomMore','Zoom +'),button('headset','Exit VR'));
+  const bar=q(dock,'.bar');bar.replaceChildren(button('homeMenu','Home'),button('closeActive','Close'),button('clearScene','Clear'),button('recenter','Centre'));
   if(mode==='draw')bar.append(button('drawColor','Colour'),button('brush','Brush ×'+brush),button('undo','Undo'),button('clearDraw','Clear'),button('penMode',penLine?'Line':'Free'),button('exitMode','Done'));
   if(mode==='game')bar.append(button('exitMode','End game'));
   if(mode==='arcade')bar.append(button('arcadeShoot','Action'),button('arcadeExit','Exit game'));
 }
-function setInput(){const modes=['combined','hands','head'];inputMode=modes[(modes.indexOf(inputMode)+1)%3];if(inputMode==='hands'&&handsPaused)handsPaused=false;resetInput();}
-function resetInput(){pend=null;pinchGate.reset();pinchEnd();setHover(null);cur.on=false;res=null;dwellDone=dwellEl=gazeEl=null;dwellT=gazeTime=0;gazeDone=false;swipe=null;primarySide='';pinchSample=-Infinity;palmLock=false;palmT=0;}
+function setInput(){openHub('Controls')}
+function isAirMode(){return selectionMode==='air'||selectionMode==='pinchDouble'}
+function selectMethod(value){
+  if(!['air','pinchDouble','double','dwell','single','pinch'].includes(value))return;
+  selectionMode=value;gazeLock=null;inputMode=(isAirMode()||value==='pinch')?'combined':'head';handsPaused=inputMode==='head';
+  resetInput();if(inputMode==='combined'&&cam.srcObject?.active)ensureHands();
+  toast(isAirMode()?(cam.srcObject?.active?'Aim your index finger, then '+(value==='air'?'bend twice':'pinch twice'):'Camera required for air clicks'):'Selection: '+value);
+  if(!hub.element.hidden)renderHub();
+}
+function resetInput(){resetAir();tapSelector.reset();if(tapHighlight){tapHighlight.classList.remove('armed');tapHighlight=null}pend=null;pinchGate.reset();pinchEnd();setHover(null);cur.on=false;res=null;dwellDone=dwellEl=gazeEl=null;dwellT=gazeTime=0;gazeDone=false;swipe=null;primarySide='';pinchSample=-Infinity;palmLock=false;palmT=0;}
 function requestLandscape(){
   const lock=()=>screen.orientation?.lock?.('landscape')?.catch(()=>{});
   if(!document.fullscreenElement && document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().then(lock,lock);
@@ -1114,12 +1190,13 @@ function requestLandscape(){
 function switchMode(value){
   if(vr===value)return;
   flatOff();resetInput();hub.element.hidden=true;hideRing();toggleMenu(false);vr=value;
-  document.body.classList.toggle('headset',vr);if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  document.body.classList.toggle('headset',vr);$('#rescue').hidden=!vr;if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
   rebaseMotion();camera.updateMatrixWorld();resize();css.render(scene,camera);
   if(vr){
+    if(!requestedVR)selectMethod($('#startSelection').value);
     headset??=new Headset(gl,glScene,camera,cam,[hc,fxc,env],panels,describe);
     headset.group.visible=true;refreshDock();arrangeDock();requestLandscape();
-    openHub('Apps');headset.sync();
+    openHub('Home');headset.sync();
   }else{
     headset.group.visible=false;dock.element.hidden=true;stopSphere();
     try{screen.orientation?.unlock?.()}catch{}if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
@@ -1130,6 +1207,37 @@ function zoomPanel(p,factor){
   p.userData.viewZoom=THREE.MathUtils.clamp((p.userData.viewZoom||1)*factor,.6,2);
 }
 const zoomTarget=()=>hub.element.hidden?lastWindow:hub;
+function clearObjects(){
+  if(drag?.kind==='obj')endDrag();
+  while(objects.length)disposeObject(objects.pop());
+  selectedObject=null;saveLayout();toast('3D objects removed');
+}
+function removeObject(){
+  const o=selectedObject&&objects.includes(selectedObject)?selectedObject:objects.at(-1);
+  if(!o){toast('No 3D objects');return}
+  if(drag?.o===o)endDrag();
+  objects.splice(objects.indexOf(o),1);disposeObject(o);selectedObject=null;saveLayout();toast('Object removed');
+}
+function closeActive(){
+  resetInput();if(!hub.element.hidden){hub.element.hidden=true;grid=false;return}
+  if(mode!=='ui'){setMode('ui');return}
+  if(showMedia360){stopSphere();video.pause();return}
+  if(selectedObject&&objects.includes(selectedObject)){removeObject();return}
+  const windowToClose=lastWindow&&!lastWindow.element.hidden&&lastWindow!==hub&&lastWindow!==dock?lastWindow:panels.find(p=>p!==hub&&p!==dock&&!p.element.hidden);
+  if(windowToClose){acts.windowClose({closest:()=>windowToClose.element});return}
+  if(objects.length){removeObject();return}
+  openHub('Home');
+}
+function clearScene(){
+  resetInput();setMode('ui');stopSphere();video.pause();clearObjects();
+  if(spCtl)spCtl.pause();ytCmd('pauseVideo');remote.close();
+  for(const p of panels)if(p!==hub&&p!==dock){p.element.hidden=true;p.userData.minimised=false}
+  strokes.length=0;stroke=null;
+  grid=false;cinema=false;setWorld(cam.srcObject?.active?'room':'space');openHub('Home');saveLayout();toast('Workspace cleared. Home ready.');
+}
+function recoverHome(){resetInput();if(mode!=='ui')setMode('ui');stopSphere();grid=false;openHub('Home');}
+function recoverCentre(){resetInput();sensorOrigin=null;levelPose(camera.quaternion);camera.updateMatrixWorld();arrangeDock();if(!hub.element.hidden)openHub(hubTab);else recoverHome();toast('View recentred')}
+
 function autoSetup(){
   applyReadabilityPreset();
   economical=false;grid=false;sensorOrigin=null;
@@ -1142,14 +1250,15 @@ function autoSetup(){
     p.userData.dist=p===kb?settings.keyboardDepth:settings.depth;
   }
   changed('all');homeYaw=yawOf(flatFwd());layout();
-  if(vr)openHub('Apps');
-  toast('View centered · clarity preset applied');
+  if(vr){openHub('Alignment');grid=true;}
+  toast('Neutral optics and clarity applied');
 }
 const jarvis=setupJarvis((command,query)=>{
   if(!active && command!=='calibrate')return;
   if(flatO && ['youtube','browser','fullMenu','menu','cast','local','settings'].includes(command))flatOff();
   switch(command){
     case 'calibrate':autoSetup();break;
+    case 'close':closeActive();break;case 'clear':clearScene();break;case 'clearObjects':clearObjects();break;case 'removeObject':removeObject();break;
     case 'youtube':acts.ytHere();break;
     case 'browser':acts.webHere();break;
     case 'fullMenu':acts.fullMenu();break;
@@ -1160,18 +1269,18 @@ const jarvis=setupJarvis((command,query)=>{
     case 'level':acts.levelView();break;
     case 'nextPage':case 'prevPage':if(!hub.element.hidden)acts[command]();break;
     case 'webSearch':case 'youtubeSearch':openDestination(command==='youtubeSearch'?'youtube':'web',query);break;
-    case 'menu':if(active)openHub('Apps');break;
+    case 'menu':if(active)recoverHome();break;
     case 'settings':if(active)openHub('Quick settings');break;
     case 'bring':if(active){lastWindow.userData.dist=settings.depth;lastWindow.userData.viewZoom=1;front(lastWindow);arrangeDock()}break;
     case 'larger':if(active)zoomPanel(zoomTarget(),1.2);break;
     case 'smaller':if(active)zoomPanel(zoomTarget(),1/1.2);break;
-    case 'recenter':if(active){sensorOrigin=null;acts.recenter();if(vr)openHub('Apps')}break;
+    case 'recenter':if(active)recoverCentre();break;
     case 'grid':if(vr){grid=!grid;toast(grid?'Alignment grid on':'Alignment grid off')}break;
     case 'exit':if(vr)switchMode(false);break;
   }
 },(enabled,message)=>{
   $('#jarvisStart').textContent=enabled?'Stop Jarvis':'Enable Jarvis';
-  $('#jarvisState').textContent=message;
+  $('#jarvisState').textContent=message;voiceState=message;
   if(active){toast(message);if(!hub.element.hidden)renderHub()}
 });
 $('#jarvisStart').disabled=!jarvis.supported;
@@ -1180,7 +1289,7 @@ $('#jarvisPush').onclick=()=>{$('#voiceSetup').close();jarvis.start(true)};
 function toggleVoice(){
   if(jarvis.enabled){jarvis.stop();return}
   if(!jarvis.supported){toast('Voice recognition unavailable · use Auto setup');return}
-  if(vr){toast('Enable Jarvis on the phone before inserting it into the headset.');return}
+  if(vr){openHub('Voice');return}
   $('#voiceSetup').showModal();
 }
 const destination=$('#destination'), destinationInput=$('#destinationInput');
@@ -1214,7 +1323,11 @@ $('#destinationLink').onclick=()=>{if($('#destinationLink').hasAttribute('href')
 $('#destinationClose').onclick=()=>destination.close();
 const owner=b=>b.closest('.panel')?._obj || lastWindow;
 Object.assign(acts,{
-  autoSetup,voice:toggleVoice,fullMenu:()=>openHub('Full menu'),
+  autoSetup,voice:toggleVoice,fullMenu:()=>openHub('Home'),homeMenu:recoverHome,
+  closeActive,clearScene,clearObjects,removeObj:removeObject,objectMenu:()=>openHub('Objects'),addObj:()=>{addObject();hub.element.hidden=true},spawnObject:b=>{const o=addObject(+b.dataset.id);if(o){o.position.copy(fwd()).multiplyScalar(1000);o.scale.setScalar(.7);selectedObject=o;hub.element.hidden=true;toast('Object added. Open Home > 3D objects to remove it.')}},
+  voiceMenu:()=>openHub('Voice'),voiceListen:()=>jarvis.start(false),voicePush:()=>jarvis.start(true),voiceStop:()=>jarvis.stop(),
+  comfortToggle:()=>{adjust('comfortView',settings.comfortView?0:1);changed('all');renderHub()},
+  selectMethod:b=>selectMethod(b.dataset.id),
   levelView:()=>{rebaseMotion();levelPose(camera.quaternion);camera.updateMatrixWorld();if(vr)openHub('Full menu')},
   environments:()=>openHub('Environments'),envSelect:b=>{cinema=false;stopSphere();setWorld(b.dataset.id);hub.element.hidden=true;toast(ENVIRONMENTS.find(e=>e[0]===world)[1])},
   arcadeMenu:()=>openHub('Games'),arcadeStart:b=>startArcade(b.dataset.id),
@@ -1244,16 +1357,16 @@ Object.assign(acts,{
   },
   quick:()=>openHub('Quick settings'),launcher:()=>openHub('Apps'),menu:()=>vr?openHub('Quick settings'):toggleMenu(),
   resetOptics:()=>{resetCalibration();changed('all');renderHub();toast('Calibration defaults restored')},
-  calibrate,calHub:()=>{grid=true;openHub('Alignment')},advancedCal:()=>openHub('Calibration'),closeHub:()=>{if(hubTab==='Alignment'||hubTab==='Calibration')grid=false;hub.element.hidden=true},
+  calibrate:()=>vr?acts.calHub():calibrate(),calHub:()=>{grid=true;openHub('Alignment')},advancedCal:()=>openHub('Calibration'),closeHub:()=>{if(hubTab==='Alignment'||hubTab==='Calibration')grid=false;hub.element.hidden=true},
   nextPage:()=>{hubPage++;renderHub()},prevPage:()=>{hubPage--;renderHub()},
   settingPlus:b=>settingButton(b.dataset.k,1),settingMinus:b=>settingButton(b.dataset.k,-1),
-  headset:()=>switchMode(!vr),grid:()=>{grid=!grid;renderHub()},input:()=>{setInput();renderHub()},
-  handsToggle:()=>{handsPaused=!handsPaused;resetInput();if(handsPaused)inputMode='head';else inputMode='combined';renderHub()},
+  headset:()=>switchMode(!vr),grid:()=>{grid=!grid;renderHub()},input:setInput,
+  handsToggle:()=>selectMethod(inputMode==='head'?'air':'double'),
   cameraPower:async()=>{
     if(cameraBusy)return;
     if(cam.srcObject?.active){
       cam.srcObject.getTracks().forEach(t=>t.stop());cam.srcObject=null;resetInput();
-      if(inputMode==='hands')inputMode='combined';toast('Camera off');
+      if(inputMode==='combined')selectMethod('double');toast('Camera off');
     }else{
       try{await openCamera();lastT=-1;ensureHands();toast('Camera on')}
       catch(e){toast('Camera unavailable · '+e.message)}
@@ -1287,9 +1400,15 @@ $('#wurl').parentNode.append(button('typeSearch','Keyboard'));acts.typeSearch=()
 function chunks(items,size){const rows=[];for(let i=0;i<items.length;i+=size)rows.push(items.slice(i,i+size));return rows}
 function describe(p){
   const title=captions(p),lines=[];let movie;
+  if(p===hub){
+    const btns=Array.from(q(hub,'.bar').children);const n=btns.findIndex(b=>['prevPage','homeMenu','closeHub'].includes(b.dataset.act));const body=n<0?btns:btns.slice(0,n),footer=n<0?[]:btns.slice(n);
+    const note=hubTab==='Voice'?voiceState:hubTab==='Alignment'?'Align each target. Neutral optics first.':hubTab==='Controls'?'Choose a reliable selection method.':hubTab==='Home'?selectionMode==='air'?'Point, bend and straighten twice':selectionMode==='pinchDouble'?'Point, pinch and release twice':selectionMode==='dwell'?'Look and hold to select':'Double tap a tile, or aim + confirm':null;
+    return {title,lines:note?[note]:[],rows:[...chunks(body,2),...chunks(footer,4)]};
+  }
   if(p===dock){
     if(performance.now()<toastUntil)lines.push(lastToast);
     else if(game)lines.push($('#score').textContent);
+    else if(isAirMode())lines.push(handsLoading?'Loading hand tracking…':!hl?'Hand tracking unavailable or starting':cur.on?'Hand tracked · click twice':'Show index finger to rear camera');
     else if(stats)lines.push(perfText);
   }
   if(p===clock)lines.push(q(clock,'.t').textContent,q(clock,'.d').textContent);
@@ -1319,17 +1438,26 @@ function describe(p){
 for(const p of panels)p.element.addEventListener('surfacechange',()=>{const surface=headset?.surfaces.find(s=>s.panel===p);if(surface)surface.dirty=true});
 function markDock(){dock.element.dispatchEvent(new Event('surfacechange'))}
 function gaze(dt){
-  const use=!document.querySelector('dialog[open]') && ((inputMode==='head'&&!flatO)||(vr&&inputMode==='combined'&&!!ori&&!cur.on));
-  const target=use&&(inputMode==='head'||settings.headDwell)?pick(W/2,H/2):null;
+  const use=!document.querySelector('dialog[open]') && (vr&&(inputMode==='head'||!cur.on)||(!vr&&selectionMode==='dwell'&&!flatO));
+  const target=use?pick(W/2,H/2):null;
   if(use&&mode==='arcade'){const h=mediaHit(W/2,H/2);if(h?.panel===arcadePanel)arcade.move(h.x,h.y)}
   if(target!==gazeEl){gazeEl?.classList.remove('hover');gazeEl=target;target?.classList.add('hover');gazeTime=0;gazeDone=false}
-  if(target&&(inputMode==='head'||settings.headDwell)){if(!gazeDone && (gazeTime+=dt)>=settings.dwell){gazeDone=true;run(target)}}
-  if(use&&!vr){
-    hx.strokeStyle=target?'#5ee0ff':'#fff';hx.lineWidth=3;hx.beginPath();hx.arc(W/2,H/2,10*settings.cursor,0,Math.PI*2);hx.stroke();
-    if(target){hx.beginPath();hx.arc(W/2,H/2,16,-Math.PI/2,-Math.PI/2+2*Math.PI*Math.min(1,gazeTime/settings.dwell));hx.stroke()}
-  }
-  if(vr)headset.point(use?W/2:cur.x,use?H/2:cur.y,W,H,use||cur.on,pinching,use?Math.min(1,gazeTime/settings.dwell):dwellT,objects);
+  const auto=selectionMode==='dwell'||(selectionMode==='pinch'&&settings.headDwell);
+  if(gazeLock&&camera.quaternion.angleTo(gazeLock)>.055){gazeLock=null;gazeTime=0;gazeDone=false}
+  if(target&&auto&&!gazeDone&&!gazeLock){if((gazeTime+=dt)>=settings.dwell){gazeDone=true;gazeLock=camera.quaternion.clone();run(target)}}
+  airGate.expire(performance.now());if(!airGate.first&&airHighlight)setAirHighlight(null);
+  if(tapHighlight&&!tapSelector.pending(tapHighlight)){tapHighlight.classList.remove('armed');tapHighlight=null}
+  if(use&&!vr){hx.strokeStyle=target?'#5ee0ff':'#fff';hx.lineWidth=3;hx.beginPath();hx.arc(W/2,H/2,10*settings.cursor,0,Math.PI*2);hx.stroke()}
+  if(vr)headset.point(use?W/2:cur.x,use?H/2:cur.y,W,H,use||cur.on,pinching||!!tapHighlight||!!airHighlight||!!airGate.press,use&&auto?Math.min(1,gazeTime/settings.dwell):dwellT,objects);
 }
+function confirmTap(target,action){
+  if(!target)return;
+  const n=selectionMode==='single'||selectionMode==='dwell'?1:2;
+  if(tapSelector.tap(target,performance.now(),n)){
+    if(tapHighlight){tapHighlight.classList.remove('armed');tapHighlight=null}action();
+  }else if(target instanceof HTMLElement){if(tapHighlight)tapHighlight.classList.remove('armed');tapHighlight=target;target.classList.add('armed');}
+}
+function activateHead(){const b=pick(W/2,H/2);if(b){run(b);return true}const h=mediaHit(W/2,H/2);if(h){mediaAction(h);return true}return false}
 function motionGestures(P,ext,pd,size){
   const now=performance.now();
   if(mode!=='ui'||pinching||drag||pd<.55||now<nextGesture||!ext(8,6)||!ext(12,10)||ext(16,14)||ext(20,18)){swipe=null;return}
@@ -1345,13 +1473,14 @@ function motionGestures(P,ext,pd,size){
     swipe={x,y,t:now};nextGesture=now+180;
   }
 }
-let touchState=null, secondTouch=null, lastEmptyTap=0;
+let touchState=null, secondTouch=null;const emptyTapKey={};
 const eyeCanvas=$('#gl');
 function touchSpan(){
   return Math.hypot(touchState.px-secondTouch.px,touchState.py-secondTouch.py);
 }
 eyeCanvas.addEventListener('pointerdown',e=>{
   if(!vr)return;
+  headset.sync();
   if(touchState){
     if(secondTouch||e.pointerType!=='touch'||drag?.kind!=='panel')return;
     secondTouch={id:e.pointerId,px:e.clientX,py:e.clientY};
@@ -1394,22 +1523,27 @@ eyeCanvas.addEventListener('pointerup',e=>{
     return;
   }
   if(touchState.id!==e.pointerId)return;
+  headset.sync();
   const {hit}=headset.touch(e.clientX,e.clientY,W,H,touchState.eye);
-  const mediaPressed=touchState.hit,pressed=touchState.hit?.button,empty=!touchState.hit&&!drag,moved=touchState.moved;
+  const mediaPressed=touchState.hit,pressed=touchState.hit?.button,moved=touchState.moved;
   touchState=secondTouch=null;endDrag();
-  if(pressed&&pressed===hit?.button&&!moved){run(pressed);return}
-  if(mediaPressed?.media&&hit?.media&&mediaPressed.panel===hit.panel&&!moved){mediaAction({panel:hit.panel,...hit.media});return}
-  if(empty&&!hit&&!moved&&mode==='ui'){
-    const now=performance.now();
-    if(now-lastEmptyTap<330 && lastEmptyTap){openHub('Apps');lastEmptyTap=0}
-    else lastEmptyTap=now;
-  }
+  if(moved)return;
+  // Direct double-tap targets work in either eye. A headset button that taps
+  // empty space can confirm the centre reticle instead.
+  if(pressed&&pressed===hit?.button){confirmTap(pressed,()=>run(pressed));return}
+  if(mediaPressed?.media&&hit?.media&&mediaPressed.panel===hit.panel){if(hit.panel===arcadePanel){mediaAction({panel:hit.panel,...hit.media});return}confirmTap(hit.panel,()=>mediaAction({panel:hit.panel,...hit.media}));return}
+  const centred=pick(W/2,H/2);
+  if(centred){confirmTap(centred,()=>run(centred));return}
+  const centredMedia=mediaHit(W/2,H/2);
+  if(centredMedia){confirmTap(centredMedia.panel,()=>mediaAction(centredMedia));return}
+  confirmTap(emptyTapKey,recoverHome);
 });
 addEventListener('pointercancel',()=>{touchState=secondTouch=null;touchDrag=false;endDrag();touchTip=null});
 addEventListener('keydown',e=>{
   if(mode==='arcade'&&kb.element.hidden&&e.code==='Space'){e.preventDefault();arcade.enableAudio();arcade.click(arcade.target.x,arcade.target.y);return}
-  if(vr&&e.key==='Escape'){if($('#voiceSetup').open)return;switchMode(false)}
-  if(vr&&e.key.toLowerCase()==='m'&&kb.element.hidden&&!$('#voiceSetup').open)openHub('Apps');
+  if(vr&&e.key==='Escape'){if($('#voiceSetup').open)return;e.preventDefault();recoverHome();return}
+  if(vr&&(e.key==='Enter'||e.code==='Space')&&kb.element.hidden&&mode!=='arcade'){e.preventDefault();if(!activateHead())recoverHome();return}
+  if(vr&&e.key.toLowerCase()==='m'&&kb.element.hidden&&!$('#voiceSetup').open)recoverHome();
 });
 
 /* ---------- main loop ---------- */
@@ -1419,11 +1553,11 @@ function loop(now){
   raf=0;if(!active||document.hidden)return;
   const dt=Math.min(.1,Math.max(0,(now-prev)/1000));prev=now;
   updCam();
-  if(vr)headset.sync();
+  if(vr){const [dx,dy,dz]=scrOf(dock.position);if(dz>1||dx< -W*.2||dx>W*1.2||dy< -H*.5||dy>H*1.5)arrangeDock();headset.sync()}
   const source=cam.srcObject?.getVideoTracks()[0];
   if(source)source.enabled=(passthrough&&world==='room'&&!cinema)||(!handsPaused&&inputMode!=='head');
   track(now);const tips=handle(dt);
-  const controller=gamepad();if(controller){const a=!!controller.buttons[0]?.pressed,b=!!controller.buttons[1]?.pressed;if(vr&&mode!=='arcade'&&a&&!padA){const target=pick(W/2,H/2);if(target)run(target);else{const h=mediaHit(W/2,H/2);if(h)mediaAction(h)}}if(vr&&b&&!padB)openHub('Apps');padA=a;padB=b}else{padA=padB=false}
+  const controller=gamepad();if(controller){const a=!!controller.buttons[0]?.pressed,b=!!controller.buttons[1]?.pressed;if(vr&&mode!=='arcade'&&a&&!padA){const target=pick(W/2,H/2);if(target)run(target);else{const h=mediaHit(W/2,H/2);if(h)mediaAction(h)}}if(vr&&b&&!padB)recoverHome();padA=a;padB=b}else{padA=padB=false}
   if(touchTip)tips.push(touchTip);
   updGame(dt,tips);animObjects(dt,now/1000);environments.update(now/1000);if(mode==='arcade'){const pad=controller;if(pad){arcade.move(THREE.MathUtils.clamp(arcade.target.x+(pad.axes[0]||0)*dt*.65,.04,.96),THREE.MathUtils.clamp(arcade.target.y+(pad.axes[1]||0)*dt*.65,.04,.96));const pressed=!!pad.buttons[0]?.pressed;if(pressed&&!arcade.padDown)arcade.click(arcade.target.x,arcade.target.y);arcade.padDown=pressed}arcade.update(dt);}
   if(world==='space'&&!cinema)drawEnv();
@@ -1469,7 +1603,7 @@ async function openCamera(){
 async function ensureHands(){
   if(hl||handsLoading)return handsLoading;
   toast('Loading hand tracking…');
-  handsLoading=loadHands(toast).then(()=>toast('Hands ready · hold an open palm for Apps'))
+  handsLoading=loadHands(toast).then(()=>toast(isAirMode()?'Hands ready. Point, then click twice.':'Hands ready · hold an open palm for Apps'))
     .catch(()=>toast('Hand tracking unavailable. Use touch or headset gaze.')).finally(()=>handsLoading=null);
   return handsLoading;
 }
@@ -1489,15 +1623,15 @@ async function start(wantVR,skipCamera=false){
   }
   active=true;$('#start').hidden=true;$('#start').style.display='none';
   css.render(scene,camera);updCam();layout();loadYT('aqz-KE-bpKQ');
-  restoreLayout();loadWeather();setInterval(()=>{if(!document.hidden)loadWeather()},15*60*1000);
-  if(skipCamera)inputMode='head';
-  if(wantVR)switchMode(true);
+  if(!restoreLayout()&&wantVR){for(const p of panels)if(p!==hub&&p!==dock)p.element.hidden=true;setWorld(skipCamera?'space':'room');}if(!wantVR){loadWeather();setInterval(()=>{if(!document.hidden)loadWeather()},15*60*1000)}
+  if(wantVR){selectMethod(skipCamera&&['air','pinchDouble','pinch'].includes($('#startSelection').value)?'double':$('#startSelection').value);switchMode(true)}else{inputMode='combined';selectionMode='single';handsPaused=false;}
   prev=performance.now();raf=requestAnimationFrame(loop);
-  if(!skipCamera)await ensureHands();
+  if(!skipCamera&&inputMode==='combined')await ensureHands();
 }
 $('#go').onclick=()=>start(false);$('#goVR').onclick=()=>{start(true);requestLandscape()};
 $('#withoutCam').onclick=()=>start(false,true);
 $('#withoutCamVR').onclick=()=>{requestLandscape();start(true,true)};
+$('#rescue').addEventListener('click',e=>{const b=e.target.closest('[data-rescue]');if(!b)return;const a=b.dataset.rescue;if(a==='home')recoverHome();else if(a==='close')closeActive();else if(a==='clear')clearScene();else if(a==='reset')recoverCentre();else if(a==='auto')autoSetup();else if(a==='voice'){if(jarvis.enabled)jarvis.stop();else jarvis.start(false)}});
 $('#prepare').onclick=calibrate;$('#startAuto').onclick=autoSetup;$('#jarvisStart').onclick=toggleVoice;ready(true);st('');
 document.addEventListener('visibilitychange',()=>{
   if(!active)return;

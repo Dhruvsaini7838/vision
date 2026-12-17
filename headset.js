@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {settings as s, eyeUV, cameraRect} from './calibration.js';
+import {settings as s, eyeUV, cameraRect} from './calibration.js?v=4.1.0';
 
 const vertex = 'varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const fragment = `
@@ -25,7 +25,8 @@ void main(){
     vec2 d=(uv-.5)*vec2(aspect,1.);
     vec2 lines=abs(fract(d*10.+.5)-.5);
     float target=min(min(abs(d.x),abs(d.y)),abs(length(d)-.1));
-    if(min(lines.x,lines.y)<.015 || target<.0025)base=mix(base,vec3(.37,.88,1.),.85);
+    if(min(lines.x,lines.y)<.012)base=mix(base,vec3(.37,.88,1.),.22);
+    if(target<.0025)base=mix(base,vec3(.37,.88,1.),.70);
   }
   gl_FragColor=vec4(base,1.);
 }`;
@@ -50,15 +51,15 @@ class Surface {
   }
   paint() {
     const {title,lines=[],rows=[],video,image,canvas}=this.describe(this.panel);
-    const w=960, rowH=80, mediaH=(video||image||canvas)?480:0, top=80+lines.length*40+mediaH;
+    const isHub=this.panel.element.matches('.settings'),w=1120,rowH=isHub?112:90,mediaH=(video||image||canvas)?480:0, top=96+lines.length*44+mediaH;
     const h=top+rows.length*rowH+16;
     if(this.canvas.width!==w || this.canvas.height!==h){this.texture.dispose();this.canvas.width=w;this.canvas.height=h;}
     const ctx=this.canvas.getContext('2d');
-    ctx.fillStyle='#121923';ctx.fillRect(0,0,w,h);ctx.lineWidth=5;ctx.strokeStyle=this.panel.element.matches('.held,.aim')?'#5ee0ff':'#46546a';ctx.strokeRect(2,2,w-4,h-4);
-    ctx.textBaseline='middle';ctx.textAlign='left';text(ctx,title,22,39,w-164,37,true);
+    const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,'#172d43');bg.addColorStop(1,'#080f1c');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);ctx.lineWidth=5;ctx.strokeStyle=this.panel.element.matches('.held,.aim')?'#5ee0ff':'#536e8c';ctx.strokeRect(2,2,w-4,h-4);
+    ctx.textBaseline='middle';ctx.textAlign='left';text(ctx,title,25,46,w-164,44,true);
     ctx.fillStyle='#263346';ctx.fillRect(w-124,14,105,51);
     ctx.textAlign='center';text(ctx,'⋮⋮ Drag',w-72,39,86,24,true);ctx.textAlign='left';
-    lines.forEach((v,i)=>text(ctx,v,22,82+i*40,w-44,27));
+    lines.forEach((v,i)=>text(ctx,v,25,100+i*44,w-50,31));
     if(image?.naturalWidth){
       const fit=Math.min((w-32)/image.naturalWidth,mediaH/image.naturalHeight);
       const iw=image.naturalWidth*fit,ih=image.naturalHeight*fit;
@@ -67,8 +68,14 @@ class Surface {
     this.regions=[];
     rows.forEach((row,i)=>row.forEach((el,j)=>{
       const cell=(w-32)/row.length,x=16+j*cell,y=top+i*rowH;
-      ctx.fillStyle=el.matches('.flash,.hover,.sel')?'#22596b':'#263346';
-      ctx.fillRect(x+3,y+3,cell-6,rowH-7);ctx.textAlign='center';text(ctx,label(el),x+cell/2,y+rowH/2,cell-18,33);
+      const armed=el.matches('.armed'),lit=el.matches('.hover,.sel'),foot=el.matches('[data-act=homeMenu],[data-act=closeHub],[data-act=nextPage],[data-act=prevPage]');
+      ctx.fillStyle=armed?'#9a5f16':el.matches('.flash')?'#216c52':lit?'#155873':foot?'#1a3048':'#233e59';
+      ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x+5,y+5,cell-10,rowH-10,15);else ctx.rect(x+5,y+5,cell-10,rowH-10);ctx.fill();
+      ctx.strokeStyle=armed?'#ffd17e':lit?'#73eaff':'#45617c';ctx.lineWidth=armed||lit?4:2;ctx.stroke();
+      const icons={OPTICS:'◎',SETUP:'⚙',PLAY:'▶',WORLD:'✧',WEB:'◉',FILM:'▣','3D':'◇',APPS:'▦',LINK:'↗',CLOSE:'×',RESET:'↺'};
+      const icon=icons[el.dataset.icon];ctx.textAlign='center';
+      if(icon){text(ctx,icon,x+cell/2,y+29,cell-20,35,true);text(ctx,label(el),x+cell/2,y+76,cell-22,37)}
+      else text(ctx,label(el),x+cell/2,y+rowH/2,cell-24,foot?34:37);
       this.regions.push({x,y,w:cell,h:rowH,el});
     }));
     this.texture.needsUpdate=true;this.width=w;this.height=h;
@@ -97,7 +104,8 @@ class Surface {
     const viewportWidth=viewportHeight*camera.aspect;
     const fit=p.userData.fit || [.87,.8];
     const zoom=p.userData.viewZoom||1;
-    const fill=Math.min(1,.82*zoom);
+    const fill=Math.min(1,.97*zoom);
+    const priority=p.userData.priority||0;m.material.depthTest=!priority;m.material.depthWrite=!priority;m.renderOrder=priority?1000+priority:0;
     const size=Math.min(scale*p.scale.x*zoom,viewportWidth*fit[0]*fill/this.width,viewportHeight*fit[1]*fill/this.height);
     m.scale.set(this.width*size,this.height*size,1);
     m.updateMatrixWorld();
@@ -119,7 +127,7 @@ export class Headset {
     this.meshes=this.surfaces.map(s=>s.mesh);this.group.add(...this.meshes);
     this.ray=new T.Raycaster();this.ndc=new T.Vector2();
     this.cursor=new T.Mesh(new T.RingGeometry(.7,1,32),new T.MeshBasicMaterial({color:0x5ee0ff,depthTest:false}));
-    this.cursor.renderOrder=100;this.group.add(this.cursor);this.cursor.visible=false;
+    this.cursor.renderOrder=3000;this.group.add(this.cursor);this.cursor.visible=false;
     this.target=new T.WebGLRenderTarget(1,1,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
     this.camTexture=new T.VideoTexture(cam);
     this.overlays=canvases.map(c=>{const t=new T.CanvasTexture(c);t.minFilter=T.LinearFilter;t.generateMipmaps=false;return t});
@@ -136,12 +144,13 @@ export class Headset {
     this.ray.setFromCamera(this.ndc.set(2*x/w-1,1-2*y/h),cam);
     const hits=this.ray.intersectObjects(this.meshes.filter(m=>m.visible),false);
     if(!hits.length)return null;
+    hits.sort((a,b)=>(b.object.userData.surface.panel.userData.priority||0)-(a.object.userData.surface.panel.userData.priority||0)||a.distance-b.distance);
     const h0=hits[0],surface=h0.object.userData.surface;
     return {panel:surface.panel,button:surface.hit(h0.uv),media:surface.mediaAt(h0.uv),point:h0.point};
   }
   touch(x,y,w,h,eye=+(x>=w)){
     const [u,v]=eyeUV(x/w-eye,y/h,eye);
-    const view=s.stereoUI ? (eye?this.stereo.cameraR:this.stereo.cameraL) : this.camera;
+    const view=s.stereoUI&&!s.comfortView ? (eye?this.stereo.cameraR:this.stereo.cameraL) : this.camera;
     const hit=this.hit(u*w,v*h,w,h,view);
     const p=this.ray.ray.at(this.camera.focus,new T.Vector3());
     const v3=p.clone().project(this.camera);
@@ -160,22 +169,25 @@ export class Headset {
   render(w,h,background,grid,resolution,drawEffects){
     const gl=this.gl,u=this.uniforms,c=this.camera;
     this.stereo.eyeSep=s.ipd;this.stereo.update(c);
-    if(!s.stereoUI)this.centreProjection.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);
+    if(!s.stereoUI&&!s.comfortView)this.centreProjection.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse);
     this.target.setSize(Math.max(1,Math.round(w*resolution)),Math.max(1,Math.round(h*resolution)));
     const r=cameraRect(w,h,this.cam.videoWidth||w,this.cam.videoHeight||h);
     u.cameraBox.value.set(r.x/w,1-(r.y+r.height)/h,r.width/w,r.height/h);
     u.background.value=background;u.scale.value=s.scale;u.radial.value=s.distortion;u.grid.value=+grid;u.aspect.value=w/h;
     this.overlays[0].needsUpdate=true;if(background===2)this.overlays[2].needsUpdate=true;
+    if(s.comfortView){
+      this.group.matrix.identity();this.group.matrixWorldNeedsUpdate=true;this.group.updateMatrixWorld(true);
+      drawEffects(c,0);this.overlays[1].needsUpdate=true;gl.setRenderTarget(this.target);gl.render(this.scene,c);gl.setRenderTarget(null);
+    }
     for(const [i,eye] of [this.stereo.cameraL,this.stereo.cameraR].entries()){
       eye.matrixWorldInverse.copy(eye.matrixWorld).invert();eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-      if(!s.stereoUI){
+      if(!s.stereoUI&&!s.comfortView){
         // Keep the same screen projection for panels in both eyes while the scene stays stereo.
         this.group.matrix.copy(eye.matrixWorld).multiply(eye.projectionMatrixInverse).multiply(this.centreProjection);
         this.group.matrixWorldNeedsUpdate=true;
       }
-      drawEffects(eye,i);this.overlays[1].needsUpdate=true;
-      gl.setRenderTarget(this.target);gl.render(this.scene,eye);
-      gl.setRenderTarget(null);
+      if(!s.comfortView){drawEffects(eye,i);this.overlays[1].needsUpdate=true;
+      gl.setRenderTarget(this.target);gl.render(this.scene,eye);gl.setRenderTarget(null);}
       // setViewport uses CSS pixels. Scissor limits clearing to the current eye.
       const start=Math.round(i*w),end=Math.round((i+1)*w);
       gl.setViewport(start,0,end-start,h);gl.setScissor(start,0,end-start,h);gl.setScissorTest(true);

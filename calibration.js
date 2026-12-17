@@ -1,5 +1,6 @@
 // Optical offsets are fractions of one eye viewport. Scene distances use millimetres.
 export const controls = {
+  comfortView: ['Comfort view (1 = matching eyes)', 0, 1, 1, 1],
   stereoUI: ['Stereo panels (0 = comfort)', 0, 1, 1, 0],
   ipd: ['Virtual IPD (mm)', 50, 76, 1, 64],
   eyeSpacing: ['Display eye separation', -.15, .15, .005, 0],
@@ -7,17 +8,17 @@ export const controls = {
   right: ['Right eye horizontal', -.18, .18, .005, 0],
   vertical: ['Vertical alignment', -.15, .15, .005, 0],
   distortion: ['Radial correction', -.25, .5, .01, 0],
-  fov: ['Vertical field of view (°)', 45, 100, 1, 66],
+  fov: ['Vertical field of view (°)', 45, 100, 1, 58],
   scale: ['Screen scale', .65, 1.25, .025, 1],
   zoom: ['Camera zoom', 1, 2.5, .05, 1],
   crop: ['Camera edge crop (%)', 0, 30, 1, 0],
   panX: ['Camera horizontal', -.3, .3, .01, 0],
   panY: ['Camera vertical', -.3, .3, .01, 0],
   depth: ['Window distance (mm)', 800, 2800, 100, 1500],
-  ui: ['Window scale', .6, 1.6, .05, 1],
+  ui: ['Window scale', .6, 1.6, .05, 1.25],
   keyboardDepth: ['Keyboard distance (mm)', 800, 2200, 100, 1100],
   keyboardSize: ['Keyboard scale', .6, 1.5, .05, 1],
-  cursor: ['Cursor size', .5, 2, .1, 1],
+  cursor: ['Cursor size', .5, 2, .1, 1.2],
   sensitivity: ['Pinch sensitivity', .65, 1.35, .05, 1],
   smoothing: ['Cursor response', .15, .9, .05, .55],
   confidence: ['Tracking confidence', .3, .85, .05, .5],
@@ -30,7 +31,8 @@ export const controls = {
   hz: ['Tracking rate (Hz)', 8, 48, 1, 24],
   quality: ['Camera height (pixels)', 360, 1080, 360, 1080]
 };
-const key = 'skv-headset-v1';
+// v4 deliberately ignores v1 offsets that may have caused double vision.
+const key = 'skv-headset-v4';
 const defaults = Object.fromEntries(Object.entries(controls).map(([k,v]) => [k,v[4]]));
 export const settings = {...defaults};
 try {
@@ -47,7 +49,12 @@ export function updateSettings(values) {
 }
 export function adjust(k,value) { updateSettings({[k]:value}); }
 export function applyReadabilityPreset() {
-  updateSettings({stereoUI:0, fov:58, scale:1, distortion:0, zoom:1, crop:0, panX:0, panY:0, depth:1400, ui:1.15, quality:1080});
+  updateSettings({...defaults,comfortView:1,stereoUI:0,ipd:64,eyeSpacing:0,left:0,right:0,vertical:0,fov:58,scale:1,distortion:0,zoom:1,crop:0,panX:0,panY:0,depth:1400,ui:1.25,handDwell:0,headDwell:0,quality:1080});
+}
+export function prepareComfortStartup(){
+  let stored=false;try{stored=!!localStorage.getItem(key)}catch{}
+  if(!stored)applyReadabilityPreset();
+  return !stored;
 }
 export function resetCalibration() {
   Object.assign(settings, defaults);

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>SK Vision</title>
+<title>SK Vision XR 4.1</title>
 <style>
 /* VOICE: playful tech demo, Quest-like calm glass
    IDEA: a mixed-reality headset home screen living in your room
@@ -135,6 +135,20 @@ body.watching .live-player>:not(.scr),body.watching #menuBtn,body.watching .hudb
 body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-height:44px}
 #destination h2{margin:0}#destination input{box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:6px 0 14px;color:inherit;background:#0a121c;border:1px solid #668093;border-radius:8px}
 #destinationLink{background:#9ae8f5;color:#11202b}#destinationLink[aria-disabled=true]{opacity:.45}
+
+/* XR4 recovery controls: mirrored touch-only buttons; separate from scene raycasts. */
+#rescue{position:fixed;left:0;right:0;bottom:max(5px,env(safe-area-inset-bottom));z-index:8;display:flex;pointer-events:none}
+#rescue[hidden]{display:none!important}
+.rescue-eye{width:50%;display:flex;justify-content:center;gap:3px;padding:0 5px;pointer-events:none}
+.rescue-eye button{pointer-events:auto;touch-action:manipulation;min-width:0;min-height:32px;padding:7px 6px;font:700 clamp(10px,1.7vw,13px)/1 system-ui;border:1px solid #73b7cc;border-radius:10px;background:#142d3d;color:#effaff;box-shadow:0 1px 7px #0009}
+.rescue-eye button[data-rescue="clear"]{background:#50303a;border-color:#a56a79}
+.control-label{display:block;font-size:13px;color:#a6bbc8;margin:8px 0 5px;font-weight:600}
+#startSelection{width:100%;background:#142637;border:1px solid #5a8197;border-radius:12px;color:#eaf7fc;padding:10px 12px;font-size:16px}
+#start .card{max-width:480px;background:linear-gradient(150deg,#132436,#101922);border:1px solid #375367;border-radius:24px;box-shadow:0 22px 64px #0008}
+.panel.settings .bar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.panel.settings .bar button{background:#214157;border:1px solid #53798d;border-radius:12px;padding:14px;font-size:23px;min-height:58px;color:#fff;font-weight:700}
+.panel.settings .bar button:hover,.panel.settings .bar button.hover{background:#247687}
+
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
@@ -186,16 +200,22 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
     <div class="row" style="justify-content:center"><button id="shareB">Share</button><button data-act="shotClose">Close</button></div></div>
 </div>
 
+<div id="rescue" aria-label="Headset recovery controls" hidden>
+  <div class="rescue-eye"><button data-rescue="home" aria-label="Home">Home</button><button data-rescue="close" aria-label="Close active">Close</button><button data-rescue="clear" aria-label="Clear scene">Clear</button><button data-rescue="reset" aria-label="Recenter">Centre</button><button data-rescue="auto" aria-label="Auto clarity">Auto</button><button data-rescue="voice" aria-label="Jarvis microphone">Mic</button></div>
+  <div class="rescue-eye"><button data-rescue="home" aria-label="Home">Home</button><button data-rescue="close" aria-label="Close active">Close</button><button data-rescue="clear" aria-label="Clear scene">Clear</button><button data-rescue="reset" aria-label="Recenter">Centre</button><button data-rescue="auto" aria-label="Auto clarity">Auto</button><button data-rescue="voice" aria-label="Jarvis microphone">Mic</button></div>
+</div>
 <div id="start">
   <div class="card">
-    <h1>SK <span>Vision</span></h1>
-    <p>Open a workspace in your room. Choose how you’ll view it.</p>
+    <h1>SK <span>Vision XR 4.1</span></h1>
+    <p>Clearer two-eye view, accessible controls and immersive spaces.</p>
 
-    <div class="mode-buttons"><button id="go" disabled><i class="phone-icon" aria-hidden="true"></i>Smartphone Mode<small>One full-screen view</small></button><button id="goVR" disabled><i class="visor-icon" aria-hidden="true"></i>VR Headset Mode<small>Two landscape eye views</small></button></div>
-    <div class="launch-tools"><button id="prepare" disabled>Calibrate headset</button>
+    <div class="mode-buttons"><button id="go" disabled><i class="phone-icon" aria-hidden="true"></i>Smartphone Mode<small>One full-screen view</small></button><button id="goVR" disabled><i class="visor-icon" aria-hidden="true"></i>VR Headset Mode<small>Comfort optics applied automatically</small></button></div>
+    <label for="startSelection" class="control-label">Selection method</label>
+<select id="startSelection"><option value="air">Air double-click (tracked index finger)</option><option value="pinchDouble">Double pinch (tracked hand)</option><option value="double">Screen double-tap</option><option value="dwell">Head gaze (hands-free)</option><option value="single">Single-tap</option><option value="pinch">Classic pinch</option></select>
+<div class="launch-tools"><button id="prepare" disabled>Calibrate headset</button>
     <button id="startAuto">Auto setup</button>
     <button id="jarvisStart" disabled>Enable Jarvis</button></div>
-    <details class="use-help"><summary>How to control the headset</summary><p>Aim, pinch, then release over the same button to select. Automatic pointing clicks are off by default. Pinch the Drag strip to move a window. Use Menu + or Zoom + to enlarge it. Say “Hey Jarvis, open full menu” for apps and tools, or “Hey Jarvis, open YouTube and place it in front of me.” To watch a computer tab in both lenses, open the <a href="cast.html" target="_blank" rel="noopener">cast page</a> on your computer.</p></details>
+    <details class="use-help"><summary>How to control the headset</summary><p>Point your index finger at a tile, bend and straighten it twice to select without touching the display. Keep your hand in the rear camera view. Choose Double pinch to pinch and release twice, or Screen double-tap to touch the display. Select Head gaze if you need completely hands-free controls. Home, Close, Clear, Centre, Auto and Mic stay available at the bottom of both views. Enable Jarvis with a physical tap. To watch a computer tab in both lenses, open the <a href="cast.html" target="_blank" rel="noopener">cast page</a> on your computer.</p></details>
     <p class="seated">Use the headset seated, with your phone sideways and the rear camera clear. Walking, driving and navigating obstacles are unsafe.</p>
     <p id="jarvisState" role="status"></p>
     <button id="withoutCam">Phone without camera</button><button id="withoutCamVR">VR without camera</button>
@@ -222,7 +242,7 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 <input type="file" id="localFile" accept="video/*">
 <script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import('./app.js').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
+import('./app.js?v=4.1.0').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
 </script>
 </body>
 </html>

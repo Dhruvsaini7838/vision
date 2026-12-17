@@ -24,16 +24,35 @@ window.probe={
  get title(){return titles.get(lastWindow)},get id(){return arcade.id},get score(){return arcade.score},
  get frame(){return prev},get cameraActive(){return !!cam.srcObject?.active},get fps(){return fps},get code(){return $('#castCode').value},
  get keyboard(){return !kb.element.hidden},get address(){return remoteAddr.value},get queued(){return queuedURL},
- get hub(){return q(hub,'h2').textContent},get state(){return remote.kind},
+ get hub(){return q(hub,'h2').textContent},get airStatus(){return {method:selectionMode,first:airGate.first?.aim?.button?.dataset.act,pressed:!!airGate.press}},get tapDebug(){return {target:tapSelector.target?.dataset?.act,at:tapSelector.at,now:performance.now(),touch:touchState?.hit?.button?.dataset.act}},get hubVisible(){return !hub.element.hidden},get objects(){return objects.length},get count(){return panels.filter(p=>p!==hub&&p!==dock&&!p.element.hidden).length},get optics(){return {...settings}},get state(){return remote.kind},
  invoke:(a,d={})=>acts[a]({dataset:d,closest:()=>null}),
+ addObjects:()=>{addObject();addObject()},
+ aimAt:act=>{headset.sync();const sf=headset.surfaces.find(s=>s.mesh.visible&&s.regions.some(r=>r.el.dataset.act===act));const r=sf.regions.find(r=>r.el.dataset.act===act);camera.lookAt(sf.mesh.localToWorld(new THREE.Vector3((r.x+r.w/2)/sf.width-.5,.5-(r.y+r.h/2)/sf.height,0)));camera.updateMatrixWorld();for(let i=0;i<24;i++)gaze(.1)},
+ chooseMethod:selectMethod,
+ handFrame:(act,closed)=>{
+  headset.sync();const sf=headset.surfaces.find(s=>s.mesh.visible&&s.regions.some(r=>r.el.dataset.act===act));
+  if(!sf)throw Error('No visible target '+act);
+  const r=sf.regions.find(r=>r.el.dataset.act===act);
+  const v=sf.mesh.localToWorld(new THREE.Vector3((r.x+r.w/2)/sf.width-.5,.5-(r.y+r.h/2)/sf.height,0)).project(camera);
+  const x=(v.x+1)*W/2,y=(1-v.y)*H/2;
+  const rect=cameraRect(W,H,cam.videoWidth||W,cam.videoHeight||H,settings);
+  const screen=Array.from({length:21},()=>[x+18,y+48]);screen[0]=[x+12,y+86];screen[9]=[x+12,y+36];
+  screen[5]=[x,y+45];screen[6]=[x,y+28];screen[7]=[x,y+15];screen[8]=[x,y+(closed?28:0)];
+  screen[4]=selectionMode==='pinchDouble'&&closed?[x+3,y+28]:[x-25,y+28];
+  for(const [t,j] of [[12,10],[16,14],[20,18]]){screen[j]=[x+18,y+45];screen[t]=[x+18,y+62]}
+  const landmarks=screen.map(([px,py])=>({x:(px-rect.x)/rect.width,y:(py-rect.y)/rect.height,z:0}));
+  const world=Array.from({length:21},()=>({x:0,y:0,z:0}));world[5]={x:0,y:0,z:0};world[6]={x:0,y:1,z:0};world[7]={x:0,y:2,z:0};world[8]=closed?{x:0,y:2,z:1}:{x:0,y:3,z:0};
+  lastGood=Math.max(lastGood+45,performance.now());res={landmarks:[landmarks],worldLandmarks:[world],handednesses:[[{categoryName:'Left'}]]};handle(.05);gaze(.05);
+ },
+ loseHand:()=>{res=null;handle(.05)},
  selectGame:id=>startArcade(id), selectEnv:id=>acts.envSelect({dataset:{id}}),
  enterURL:v=>{remoteAddr.value=v;remoteNavigate(v)}, setInput:()=>{inputMode='combined';resetInput()},
  setGame:(x,y)=>{arcade.move(x,y);arcade.click(x,y)},
  tickGame:n=>{for(let i=0;i<n;i++)arcade.update(.05);return {score:arcade.score,lives:arcade.lives}},
- pixels:()=>{headset.sync();headset.render(W,H,0,false,1,()=>{});const c=gl.getContext(),w=c.drawingBufferWidth,h=c.drawingBufferHeight;const b=new Uint8Array(w*h*4);c.readPixels(0,0,w,h,c.RGBA,c.UNSIGNED_BYTE,b);let left=0,right=0;for(let y=0;y<h;y+=4)for(let x=0;x<w/2;x+=4){left+=b[(y*w+x)*4];right+=b[(y*w+x+Math.floor(w/2))*4]}return {left,right}},
+ pixels:()=>{headset.sync();headset.render(W,H,0,false,1,()=>{});const c=gl.getContext(),w=c.drawingBufferWidth,h=c.drawingBufferHeight;const b=new Uint8Array(w*h*4);c.readPixels(0,0,w,h,c.RGBA,c.UNSIGNED_BYTE,b);let left=0,right=0,diff=0;for(let y=0;y<h;y+=4)for(let x=0;x<w/2;x+=4){left+=b[(y*w+x)*4];right+=b[(y*w+x+Math.floor(w/2))*4];diff+=Math.abs(b[(y*w+x)*4]-b[(y*w+x+Math.floor(w/2))*4])}return {left,right,diff}},
  coords:(act,eye)=>{
    headset.sync();const sf=headset.surfaces.find(sf=>sf.mesh.visible&&sf.regions.some(r=>r.el.dataset.act===act));if(!sf)return null;
-   const r=sf.regions.find(r=>r.el.dataset.act===act);const v=sf.mesh.localToWorld(new THREE.Vector3((r.x+r.w/2)/sf.width-.5,.5-(r.y+r.h/2)/sf.height,0));v.project(settings.stereoUI?(eye?headset.stereo.cameraR:headset.stereo.cameraL):camera);return [(eye+(v.x+1)/2)*W,(1-v.y)*H/2];
+   const r=sf.regions.find(r=>r.el.dataset.act===act);const v=sf.mesh.localToWorld(new THREE.Vector3((r.x+r.w/2)/sf.width-.5,.5-(r.y+r.h/2)/sf.height,0));v.project(settings.stereoUI&&!settings.comfortView?(eye?headset.stereo.cameraR:headset.stereo.cameraL):camera);return [(eye+(v.x+1)/2)*W,(1-v.y)*H/2];
  },
  mockRemote:()=>{remote.kind='browser';remote.conn={open:true,send:d=>window.lastRemote=d,close(){}}},
  get lastRemote(){return window.lastRemote}, clickMedia:()=>{const sf=headset.surfaces.find(s=>s.panel===arcadePanel);headset.sync();const b=sf.mediaBox;const p=sf.mesh.localToWorld(new THREE.Vector3((b.x+b.w*.5)/sf.width-.5,.5-(b.y+b.h*.5)/sf.height,0)).project(camera);return [(p.x+1)*W/2,(1-p.y)*H/2]},
@@ -48,11 +67,11 @@ const server=createServer(async(req,res)=>{
   }catch(e){res.writeHead(500).end(e.message)}
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
-const child=spawn(chrome,['--headless=new','--no-sandbox','--no-first-run','--disable-extensions','--disable-background-networking','--disable-component-update','--remote-debugging-pipe','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-unsafe-swiftshader','--window-size=960,600','--force-device-scale-factor=1','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','ignore','pipe','pipe']});
+const child=spawn(chrome,['--headless=new','--no-sandbox','--no-first-run','--disable-extensions','--disable-background-networking','--disable-component-update','--remote-debugging-pipe','--use-fake-device-for-media-stream','--use-fake-ui-for-media-stream','--enable-unsafe-swiftshader','--use-angle=swiftshader','--disable-gpu-sandbox','--window-size=800,450','--force-device-scale-factor=1','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:['ignore','ignore','ignore','pipe','pipe']});
 const pending=new Map(),errors=[];let serial=0,session,buf='';
 function send(method,params={},sessionId=session){
   const id=++serial;return new Promise((ok,no)=>{
-    const timeout=setTimeout(()=>{pending.delete(id);no(Error('Timed out: '+method))},30000);
+    const timeout=setTimeout(()=>{pending.delete(id);no(Error('Timed out: '+method+' '+JSON.stringify(params).slice(0,200)))},60000);
     pending.set(id,p=>{clearTimeout(timeout);p.error?no(Error(p.error.message)):ok(p.result)});
     child.stdio[3].write(JSON.stringify({id,method,params,sessionId})+'\0');
   });
@@ -75,28 +94,57 @@ async function until(expr,timeout=30000){
   const end=Date.now()+timeout;do{if(await js(expr))return;await sleep(150)}while(Date.now()<end);
   throw Error('Timed out waiting for '+expr+' | '+await js("document.querySelector('#st')?.textContent")+' | '+JSON.stringify(await js('window.probe?.timing'))+' | '+errors.join('\n'));
 }
-async function tap(act,eye){
+async function tap(act,eye,count=2,checkFirst=false){
   const xy=await js('probe.coords('+JSON.stringify(act)+','+eye+')');assert.ok(xy,'visible '+act);
-  const [x,y]=xy;await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});
-  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});
+  const [x,y]=xy;for(let n=0;n<count;n++){await send('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});if(n===0&&checkFirst){assert.ok((await js('probe.hub')).startsWith('Home'));assert.equal((await js('probe.tapDebug')).target,act)}if(n+1<count)await sleep(100)}
 }
 try{
   const {targetId}=await send('Target.createTarget',{url:'about:blank'});
   session=(await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
-  await send('Page.bringToFront');await send('Page.enable');await send('Runtime.enable');
+  await send('Page.bringToFront');await send('Page.enable');await send('Runtime.enable');await send('Network.enable');await send('Network.setBlockedURLs',{urls:['https://*','http://*.youtube.com/*']});
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
+    Object.defineProperty(Element.prototype,'requestFullscreen',{value:undefined,configurable:true});
+    const pendingFrames=new Map();let nextFrame=0;window.requestAnimationFrame=cb=>{pendingFrames.set(++nextFrame,cb);return nextFrame};window.cancelAnimationFrame=id=>pendingFrames.delete(id);window.stepFrame=()=>{const list=[...pendingFrames.values()];pendingFrames.clear();for(const cb of list)cb(performance.now())};
     window.SpeechRecognition=class {
       start(){window.emitCommand=text=>this.onresult({resultIndex:0,results:[{0:{transcript:text},isFinal:true}]});this.onstart()}
       abort(){window.emitCommand=null}
     }`});
   await send('Page.navigate',{url:'http://127.0.0.1:'+server.address().port+'/sk-vision/'});
-  await until('window.probe && !document.querySelector("#go").disabled');
+  await until('window.probe && !document.querySelector("#go").disabled');console.log('Loaded project');
   await js("document.querySelector('#prepare').click();const input=document.querySelector('#calibration input[data-setting=ipd]');input.value=65;input.dispatchEvent(new Event('input'));document.querySelector('#calibration .done').click()");
-  assert.equal(await js("JSON.parse(localStorage.getItem('skv-headset-v1')).ipd"),65);
+  assert.equal(await js("JSON.parse(localStorage.getItem('skv-headset-v4')).ipd"),65);
   await js("document.querySelector('#jarvisStart').click();document.querySelector('#jarvisPush').click()");
   assert.equal(await js("document.querySelector('#jarvisStart').textContent"),'Stop Jarvis');
-  await js("document.querySelector('#withoutCamVR').click()");
-  await until('probe.active && probe.vr && probe.frame>0');await js('probe.setInput()');
+  await js("document.querySelector('#withoutCamVR').click()");console.log('Requested VR startup');
+  await until('probe.active && probe.vr && probe.frame>0');console.log('VR active (deterministic frame scheduling)');
+  assert.equal(await js('probe.optics.comfortView'),1);
+  await js("probe.aimAt('objectMenu')");assert.ok((await js('probe.hub')).startsWith('Home'),'default gaze never auto-clicks');
+  await js("probe.chooseMethod('dwell');probe.aimAt('objectMenu')");assert.ok((await js('probe.hub')).startsWith('Objects'),'explicit dwell activates button');
+  await js("probe.chooseMethod('double');document.querySelector('[data-rescue=reset]').click()");
+  console.log('PASS: gaze never auto-activates in double-tap mode; opt-in dwell activates');await js("probe.invoke('fullMenu')");
+  await js("probe.chooseMethod('air');probe.invoke('fullMenu');for(let i=0;i<8;i++)probe.handFrame('objectMenu',false)");
+  assert.ok((await js('probe.hub')).startsWith('Home'),'air pointing alone never selects');
+  await js("for(const closed of [true,true,false,false])probe.handFrame('objectMenu',closed)");
+  assert.equal((await js('probe.airStatus')).first,'objectMenu');
+  assert.ok((await js('probe.hub')).startsWith('Home'),'one air click only arms');
+  await js("for(const closed of [false,false,true,true,false,false])probe.handFrame('objectMenu',closed)");
+  assert.ok((await js('probe.hub')).startsWith('Objects'),'second air click activates the target in VR');
+  await js("probe.invoke('fullMenu');probe.chooseMethod('pinchDouble');for(let repeat=0;repeat<2;repeat++)for(const closed of [false,false,false,true,true,false,false])probe.handFrame('objectMenu',closed)");
+  assert.ok((await js('probe.hub')).startsWith('Objects'),'two air pinches activate the target in VR');
+  await js("probe.invoke('fullMenu');probe.chooseMethod('air');for(const closed of [false,false,true,true,false,false])probe.handFrame('objectMenu',closed);probe.loseHand()");
+  assert.equal((await js('probe.airStatus')).first,undefined,'tracking loss disarms first air click');
+  await js("probe.chooseMethod('double');probe.invoke('fullMenu')");
+  console.log('PASS: actual VR hand handler with injected landmarks: no automatic click, first/second air click, double pinch and loss cancellation');
+
+  
+  await tap('objectMenu',0,2,true);await until("probe.hub.startsWith('Objects')");
+  await tap('addObj',0);assert.equal(await js('probe.objects'),1);
+  await js("document.querySelector('[data-rescue=close]').click()");assert.equal(await js('probe.objects'),0);
+  await js("probe.addObjects();document.querySelector('[data-rescue=clear]').click()");assert.equal(await js('probe.objects'),0);assert.equal(await js('probe.count'),0);
+  await js("document.querySelector('[data-rescue=auto]').click()");assert.ok((await js('probe.hub')).startsWith('Alignment'));
+  await js("probe.invoke('fullMenu');window.emitCommand('Hey Jarvis, calibrate it')");await until("probe.hub.startsWith('Alignment')");assert.equal(await js('probe.optics.ipd'),64);
+  console.log('PASS: first tap arms, second selects, object close/clear, mocked Jarvis calibration');
   console.log('PASS: calibrated headset startup without camera and mocked voice permission');
   await js("probe.invoke('fullMenu')");await tap('webHere',1);
   await until('probe.keyboard && probe.vr');
@@ -104,9 +152,9 @@ try{
   await js("probe.enterURL('bbc.co.uk')");assert.equal(await js('probe.queued'),'https://bbc.co.uk/');
   assert.equal(await js('probe.vr'),true);await js("probe.mockRemote();probe.invoke('remoteQueued')");assert.deepEqual(await js('probe.lastRemote'),{type:'navigate',url:'https://bbc.co.uk/'});
   await js("probe.invoke('remoteDown')");assert.deepEqual(await js('probe.lastRemote'),{type:'scroll',dy:520});
-  console.log('PASS: real right-eye tap opens VR keyboard; URL retained, paired navigation and scroll messages');
-  for(const id of ['cinema','station','mountain','underwater']){await js("probe.selectEnv('"+id+"')");await until("probe.world==='"+id+"'");const px=await js('probe.pixels()');assert.ok(px.left>10000&&px.right>10000,JSON.stringify(px))}
-  console.log('PASS: all four environments render pixels in both eyes');
+  console.log('PASS: real right-eye double tap opens VR keyboard; URL retained, paired navigation and scroll messages');
+  for(const id of ['cinema','station','mountain','underwater']){await js("probe.selectEnv('"+id+"')");await until("probe.world==='"+id+"'");const px=await js('probe.pixels()');assert.ok(px.left>10000&&px.right>10000,JSON.stringify(px));assert.equal(px.diff,0,JSON.stringify(px))}
+  console.log('PASS: all four environments render matching nonempty eye buffers');
   for(const id of ['hoop','orbit','race','bowling','drums','hockey']){await js("probe.selectGame('"+id+"')");await until("probe.id==='"+id+"' && probe.mode==='arcade'");const xy=await js('probe.clickMedia()');assert.ok(xy.every(Number.isFinite));await js('probe.setGame(.5,.27);probe.tickGame(20)');if(id==='hoop')assert.equal(await js('probe.score'),3);if(id==='drums')assert.ok(await js('probe.score')>=1)}
   console.log('PASS: six loaded arcade games with rendered interactive canvas; hoop/drum scoring');
   await js("probe.selectGame('drums')");const xy=await js('probe.clickMedia()');await send('Input.dispatchMouseEvent',{type:'mousePressed',x:xy[0],y:xy[1],button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:xy[0],y:xy[1],button:'left',clickCount:1});assert.ok(await js('probe.score')>=1);console.log('PASS: actual headset canvas tap scores in Drums');
