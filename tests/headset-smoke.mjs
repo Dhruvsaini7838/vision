@@ -24,7 +24,7 @@ window.probe={
  get title(){return titles.get(lastWindow)},get id(){return arcade.id},get score(){return arcade.score},
  get frame(){return prev},get cameraActive(){return !!cam.srcObject?.active},get fps(){return fps},get code(){return $('#castCode').value},
  get keyboard(){return !kb.element.hidden},get address(){return remoteAddr.value},get queued(){return queuedURL},
- get hub(){return q(hub,'h2').textContent},get airStatus(){return {method:selectionMode,first:airGate.first?.aim?.button?.dataset.act,pressed:!!airGate.press}},get tapDebug(){return {target:tapSelector.target?.dataset?.act,at:tapSelector.at,now:performance.now(),touch:touchState?.hit?.button?.dataset.act}},get hubVisible(){return !hub.element.hidden},get objects(){return objects.length},get count(){return panels.filter(p=>p!==hub&&p!==dock&&!p.element.hidden).length},get optics(){return {...settings}},get state(){return remote.kind},
+ get hub(){return q(hub,'h2').textContent},get method(){return selectionMode},get moving(){return !!moveState},get dwellProgress(){return pointHold.progress},get progressVisible(){return headset?.progressRing.visible},get windowState(){headset.sync();const sf=headset.surfaces.find(s=>s.panel===ps);return {pos:ps.position.toArray(),zoom:ps.userData.viewZoom||1,width:sf.mesh.scale.x,hidden:ps.element.hidden,min:!!ps.userData.minimised,max:!!ps.userData.maxPrev}},get airStatus(){return {method:selectionMode,first:airGate.first?.aim?.button?.dataset.act,pressed:!!airGate.press}},get tapDebug(){return {target:tapSelector.target?.dataset?.act,at:tapSelector.at,now:performance.now(),touch:touchState?.hit?.button?.dataset.act}},get hubVisible(){return !hub.element.hidden},get objects(){return objects.length},get count(){return panels.filter(p=>p!==hub&&p!==dock&&!p.element.hidden).length},get optics(){return {...settings}},get state(){return remote.kind},
  invoke:(a,d={})=>acts[a]({dataset:d,closest:()=>null}),
  addObjects:()=>{addObject();addObject()},
  aimAt:act=>{headset.sync();const sf=headset.surfaces.find(s=>s.mesh.visible&&s.regions.some(r=>r.el.dataset.act===act));const r=sf.regions.find(r=>r.el.dataset.act===act);camera.lookAt(sf.mesh.localToWorld(new THREE.Vector3((r.x+r.w/2)/sf.width-.5,.5-(r.y+r.h/2)/sf.height,0)));camera.updateMatrixWorld();for(let i=0;i<24;i++)gaze(.1)},
@@ -34,7 +34,9 @@ window.probe={
   if(!sf)throw Error('No visible target '+act);
   const r=sf.regions.find(r=>r.el.dataset.act===act);
   const v=sf.mesh.localToWorld(new THREE.Vector3((r.x+r.w/2)/sf.width-.5,.5-(r.y+r.h/2)/sf.height,0)).project(camera);
-  const x=(v.x+1)*W/2,y=(1-v.y)*H/2;
+  const x=(v.x+1)*W/2,y=(1-v.y)*H/2;return window.probe.handAt(x,y,closed);
+ },
+ handAt:(x,y,closed=false)=>{
   const rect=cameraRect(W,H,cam.videoWidth||W,cam.videoHeight||H,settings);
   const screen=Array.from({length:21},()=>[x+18,y+48]);screen[0]=[x+12,y+86];screen[9]=[x+12,y+36];
   screen[5]=[x,y+45];screen[6]=[x,y+28];screen[7]=[x,y+15];screen[8]=[x,y+(closed?28:0)];
@@ -45,6 +47,7 @@ window.probe={
   lastGood=Math.max(lastGood+45,performance.now());res={landmarks:[landmarks],worldLandmarks:[world],handednesses:[[{categoryName:'Left'}]]};handle(.05);gaze(.05);
  },
  loseHand:()=>{res=null;handle(.05)},
+ loseDuringMove:()=>{res=null;handle(.05);if(moveState)moveState.lastSeen=performance.now()-1600;gaze(.05)},
  selectGame:id=>startArcade(id), selectEnv:id=>acts.envSelect({dataset:{id}}),
  enterURL:v=>{remoteAddr.value=v;remoteNavigate(v)}, setInput:()=>{inputMode='combined';resetInput()},
  setGame:(x,y)=>{arcade.move(x,y);arcade.click(x,y)},
@@ -116,9 +119,10 @@ try{
   assert.equal(await js("JSON.parse(localStorage.getItem('skv-headset-v4')).ipd"),65);
   await js("document.querySelector('#jarvisStart').click();document.querySelector('#jarvisPush').click()");
   assert.equal(await js("document.querySelector('#jarvisStart').textContent"),'Stop Jarvis');
+  assert.equal(await js("document.querySelector('#startSelection').value"),'pointHold');
   await js("document.querySelector('#withoutCamVR').click()");console.log('Requested VR startup');
   await until('probe.active && probe.vr && probe.frame>0');console.log('VR active (deterministic frame scheduling)');
-  assert.equal(await js('probe.optics.comfortView'),1);
+  assert.equal(await js('probe.optics.comfortView'),1);assert.equal(await js('probe.method'),'dwell');await js("probe.chooseMethod('double')");
   await js("probe.aimAt('objectMenu')");assert.ok((await js('probe.hub')).startsWith('Home'),'default gaze never auto-clicks');
   await js("probe.chooseMethod('dwell');probe.aimAt('objectMenu')");assert.ok((await js('probe.hub')).startsWith('Objects'),'explicit dwell activates button');
   await js("probe.chooseMethod('double');document.querySelector('[data-rescue=reset]').click()");
@@ -136,6 +140,47 @@ try{
   assert.equal((await js('probe.airStatus')).first,undefined,'tracking loss disarms first air click');
   await js("probe.chooseMethod('double');probe.invoke('fullMenu')");
   console.log('PASS: actual VR hand handler with injected landmarks: no automatic click, first/second air click, double pinch and loss cancellation');
+  // Hold the real tracked pointer over a VR button. Verify partial progress,
+  // completion, and that staying still cannot activate the newly opened page.
+  await js("probe.chooseMethod('pointHold');probe.invoke('fullMenu');window.target=probe.coords('objectMenu',0);for(let i=0;i<10;i++)probe.handAt(...window.target)");
+  assert.ok((await js('probe.hub')).startsWith('Home'));assert.ok(await js('probe.dwellProgress')>0);assert.equal(await js('probe.progressVisible'),true);
+  await js("for(let i=0;i<24;i++)probe.handAt(...window.target)");
+  assert.ok((await js('probe.hub')).startsWith('Objects'));
+  await js("for(let i=0;i<40;i++)probe.handAt(...window.target)");
+  assert.equal(await js('probe.objects'),0,'stationary dwell cannot activate a second menu');
+  await js("probe.invoke('remoteOpen');window.moveTarget=probe.coords('moveWindow',0);for(let i=0;i<27;i++)probe.handAt(...window.moveTarget)");
+  assert.equal(await js('probe.moving'),true,'point-and-hold Move starts placement');
+  const original=await js('probe.windowState');
+  await js("for(let i=0;i<30;i++)probe.handAt(...window.moveTarget)");
+  assert.equal(await js('probe.moving'),true,'holding the starting target does not drop');
+  await js("for(let i=0;i<40;i++)probe.handAt(window.moveTarget[0]-77,window.moveTarget[1]+25)");
+  assert.equal(await js('probe.moving'),false,'move then steady hold places window');
+  const placed=await js('probe.windowState');assert.ok(Math.hypot(...placed.pos.map((v,i)=>v-original.pos[i]))>30);
+  // A real hand dwell on the new window resizing toolbar.
+  await js("window.resizeTarget=probe.coords('pSmall',0);for(let i=0;i<27;i++)probe.handAt(...window.resizeTarget)");
+  const smaller=await js('probe.windowState');assert.ok(smaller.zoom<placed.zoom);assert.ok(smaller.width<placed.width);
+  await js("window.resizeTarget=probe.coords('pBig',0);for(let i=0;i<27;i++)probe.handAt(...window.resizeTarget)");
+  const bigger=await js('probe.windowState');assert.ok(bigger.width>smaller.width);
+  await js("window.resizeTarget=probe.coords('maximise',0);for(let i=0;i<27;i++)probe.handAt(...window.resizeTarget)");
+  assert.equal((await js('probe.windowState')).max,true);assert.ok((await js('probe.windowState')).width>bigger.width);
+  await js("for(let i=0;i<8;i++)probe.handAt(5,5);window.restoreSizeTarget=probe.coords('maximise',0);for(let i=0;i<27;i++)probe.handAt(...window.restoreSizeTarget)");
+  assert.equal((await js('probe.windowState')).max,false);assert.ok(Math.abs((await js('probe.windowState')).width-bigger.width)<1e-6);
+  await js("window.resizeTarget=probe.coords('minimise',0);for(let i=0;i<27;i++)probe.handAt(...window.resizeTarget)");
+  assert.equal((await js('probe.windowState')).min,true);
+  await js("probe.invoke('windowManager');window.restoreTarget=probe.coords('bringWindow',0);for(let i=0;i<27;i++)probe.handAt(...window.restoreTarget)");
+  assert.equal((await js('probe.windowState')).hidden,false);assert.equal((await js('probe.windowState')).min,false);
+  // Cancellation restores the starting position and does not commit a drag.
+  await js("probe.chooseMethod('double');probe.chooseMethod('pointHold');window.moveTarget=probe.coords('moveWindow',0);for(let i=0;i<27;i++)probe.handAt(...window.moveTarget)");
+  assert.equal(await js('probe.moving'),true);const saved=await js('probe.windowState');
+  await js("for(let i=0;i<7;i++)probe.handAt(window.moveTarget[0]-40,window.moveTarget[1]+10);window.cancelTarget=probe.coords('cancelMove',0);for(let i=0;i<25;i++)probe.handAt(...window.cancelTarget)");
+  assert.equal(await js('probe.moving'),false);assert.ok(Math.hypot(...(await js('probe.windowState')).pos.map((v,i)=>v-saved.pos[i]))<1e-6);
+  await js("probe.chooseMethod('double');probe.chooseMethod('pointHold');window.moveTarget=probe.coords('moveWindow',0);for(let i=0;i<27;i++)probe.handAt(...window.moveTarget)");
+  assert.equal(await js('probe.moving'),true);const lostSaved=await js('probe.windowState');
+  await js("for(let i=0;i<6;i++)probe.handAt(window.moveTarget[0]-40,window.moveTarget[1]+10);probe.loseDuringMove()");
+  assert.equal(await js('probe.moving'),false);assert.ok(Math.hypot(...(await js('probe.windowState')).pos.map((v,i)=>v-lostSaved.pos[i]))<1e-6);
+  console.log('PASS: tracked point-and-hold with progress and anti-repeat, drag/drop, size changes, minimise/restore, cancel move');
+  await js("probe.invoke('clearScene');probe.chooseMethod('double');probe.invoke('fullMenu')");
+
 
   
   await tap('objectMenu',0,2,true);await until("probe.hub.startsWith('Objects')");

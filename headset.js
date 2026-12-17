@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {settings as s, eyeUV, cameraRect} from './calibration.js?v=4.1.0';
+import {settings as s, eyeUV, cameraRect} from './calibration.js?v=5.0.0';
 
 const vertex = 'varying vec2 coord; void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}';
 const fragment = `
@@ -50,22 +50,22 @@ class Surface {
     this.observer.observe(panel.element,{subtree:true,attributes:true,childList:true,characterData:true});
   }
   paint() {
-    const {title,lines=[],rows=[],video,image,canvas}=this.describe(this.panel);
+    const {title,lines=[],rows=[],video,image,canvas,moveButton}=this.describe(this.panel);
     const isHub=this.panel.element.matches('.settings'),w=1120,rowH=isHub?112:90,mediaH=(video||image||canvas)?480:0, top=96+lines.length*44+mediaH;
     const h=top+rows.length*rowH+16;
     if(this.canvas.width!==w || this.canvas.height!==h){this.texture.dispose();this.canvas.width=w;this.canvas.height=h;}
     const ctx=this.canvas.getContext('2d');
     const bg=ctx.createLinearGradient(0,0,w,h);bg.addColorStop(0,'#172d43');bg.addColorStop(1,'#080f1c');ctx.fillStyle=bg;ctx.fillRect(0,0,w,h);ctx.lineWidth=5;ctx.strokeStyle=this.panel.element.matches('.held,.aim')?'#5ee0ff':'#536e8c';ctx.strokeRect(2,2,w-4,h-4);
-    ctx.textBaseline='middle';ctx.textAlign='left';text(ctx,title,25,46,w-164,44,true);
-    ctx.fillStyle='#263346';ctx.fillRect(w-124,14,105,51);
-    ctx.textAlign='center';text(ctx,'⋮⋮ Drag',w-72,39,86,24,true);ctx.textAlign='left';
+    ctx.textBaseline='middle';ctx.textAlign='left';text(ctx,title,25,46,w-220,44,true);
+    ctx.fillStyle=moveButton?.matches('.hover,.flash')?'#155873':'#263346';ctx.fillRect(w-190,10,174,72);
+    ctx.textAlign='center';text(ctx,moveButton?'↔ Move':'⋮⋮ Drag',w-103,46,158,32,true);ctx.textAlign='left';
     lines.forEach((v,i)=>text(ctx,v,25,100+i*44,w-50,31));
     if(image?.naturalWidth){
       const fit=Math.min((w-32)/image.naturalWidth,mediaH/image.naturalHeight);
       const iw=image.naturalWidth*fit,ih=image.naturalHeight*fit;
       ctx.drawImage(image,(w-iw)/2,top-(mediaH+ih)/2,iw,ih);
     }
-    this.regions=[];
+    this.regions=moveButton?[{x:w-190,y:10,w:174,h:72,el:moveButton}]:[];
     rows.forEach((row,i)=>row.forEach((el,j)=>{
       const cell=(w-32)/row.length,x=16+j*cell,y=top+i*rowH;
       const armed=el.matches('.armed'),lit=el.matches('.hover,.sel'),foot=el.matches('[data-act=homeMenu],[data-act=closeHub],[data-act=nextPage],[data-act=prevPage]');
@@ -102,9 +102,9 @@ class Surface {
     m.position.copy(p.position);m.quaternion.copy(p.quaternion);
     const viewportHeight=2*p.position.length()*Math.tan(T.MathUtils.degToRad(camera.fov/2));
     const viewportWidth=viewportHeight*camera.aspect;
-    const fit=p.userData.fit || [.87,.8];
+    const fit=p.userData.fit || [.97,.92];
     const zoom=p.userData.viewZoom||1;
-    const fill=Math.min(1,.97*zoom);
+    const fill=Math.min(1,(p.userData.fit?.[0] ? .97 : .85)*zoom);
     const priority=p.userData.priority||0;m.material.depthTest=!priority;m.material.depthWrite=!priority;m.renderOrder=priority?1000+priority:0;
     const size=Math.min(scale*p.scale.x*zoom,viewportWidth*fit[0]*fill/this.width,viewportHeight*fit[1]*fill/this.height);
     m.scale.set(this.width*size,this.height*size,1);
@@ -128,6 +128,9 @@ export class Headset {
     this.ray=new T.Raycaster();this.ndc=new T.Vector2();
     this.cursor=new T.Mesh(new T.RingGeometry(.7,1,32),new T.MeshBasicMaterial({color:0x5ee0ff,depthTest:false}));
     this.cursor.renderOrder=3000;this.group.add(this.cursor);this.cursor.visible=false;
+    this.progressGeometries=Array.from({length:24},(_,i)=>new T.RingGeometry(.97,1.20,48,1,Math.PI/2,2*Math.PI*(i+1)/24));
+    this.progressRing=new T.Mesh(this.progressGeometries[0],new T.MeshBasicMaterial({color:0x6cffb8,depthTest:false,depthWrite:false}));
+    this.progressRing.renderOrder=3001;this.progressRing.visible=false;this.group.add(this.progressRing);
     this.target=new T.WebGLRenderTarget(1,1,{minFilter:T.LinearFilter,magFilter:T.LinearFilter});
     this.camTexture=new T.VideoTexture(cam);
     this.overlays=canvases.map(c=>{const t=new T.CanvasTexture(c);t.minFilter=T.LinearFilter;t.generateMipmaps=false;return t});
@@ -157,7 +160,7 @@ export class Headset {
     return {x:(v3.x+1)*w/2,y:(1-v3.y)*h/2,hit};
   }
   point(x,y,w,h,on,pressed,progress=0,objects=[]){
-    this.cursor.visible=on;if(!on)return;
+    this.cursor.visible=on;this.progressRing.visible=on&&progress>.01;if(!on)return;
     const hit=this.hit(x,y,w,h);
     const objectHit=objects.length?this.ray.intersectObjects(objects,true)[0]:null;
     const pos=objectHit && (!hit || objectHit.distance<this.ray.ray.origin.distanceTo(hit.point))
@@ -165,6 +168,7 @@ export class Headset {
     this.cursor.position.copy(pos);this.cursor.quaternion.copy(this.camera.quaternion);
     this.cursor.scale.setScalar(pos.distanceTo(this.camera.position)*Math.tan(T.MathUtils.degToRad(this.camera.fov/2))*2/h*(pressed?6:8+progress*4)*s.cursor);
     this.cursor.material.color.setHex(pressed?0xffbc55:hit?.button?0x5ee0ff:0xffffff);
+    if(this.progressRing.visible){this.progressRing.position.copy(this.cursor.position);this.progressRing.quaternion.copy(this.cursor.quaternion);this.progressRing.scale.copy(this.cursor.scale);this.progressRing.geometry=this.progressGeometries[Math.min(23,Math.max(0,Math.floor(progress*24)-1))]} 
   }
   render(w,h,background,grid,resolution,drawEffects){
     const gl=this.gl,u=this.uniforms,c=this.camera;

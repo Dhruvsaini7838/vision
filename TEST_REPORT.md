@@ -1,8 +1,14 @@
-# SK Vision XR 4.1 verification
+# SK Vision XR 5 verification
 
-Baseline: previous SK-Vision-XR4-Reliability.zip, based on Dhruvsaini7838/vision at commit 8d9da6d. Upstream MIT license and attribution are retained.
+Baseline: previous SK-Vision-XR4.1-Air-Double-Click.zip, based on Dhruvsaini7838/vision at commit 8d9da6d. Upstream MIT license and attribution are retained.
 
 ## Verified in this update
+- Fresh-frame point-and-hold units verify dwell interval, stable target, movement reset, post-selection lock, target replacement lock, tracking gaps, and no duplicate frame advancement.
+- Placement unit tests verify no drop at the starting position and completion only after distinct movement and a stable hold.
+- VR browser smoke test uses synthetic tracked hand landmarks through the actual hand handler. It verifies the visible progress ring and selection of the first target, no repeated click on a new menu beneath a stationary pointer, Move activation, no drop at the origin, movement and stable drop, Smaller/Larger changes to rendered window width, Maximise/Restore, Minimise/Restore via Windows, cancellation by pointing at Cancel move, and rollback on sustained tracking loss.
+- Default startup selection is Point and hold. Camera-free launch falls back to head-gaze mode; legacy selection modes remain optional.
+- This verifies the behaviour of application code using synthetic samples, not actual iPhone tracking quality or physical headset performance.
+
 - Unit tests cover 3D index straightness, air-click arming and release, two clicks on the same target, stale landmark rejection, long held curls, loss of hand tracking and expired pairs.
 - Browser smoke tests feed synthetic MediaPipe-style hand landmarks through the actual VR hand handler. A stationary pointing finger does nothing. The first index bend-and-release only arms; the second activates the target. Double pinch activates too. Hand loss cancels the first click.
 - Live real hand detection, index flex thresholds, speed and accuracy were not verified on a physical phone. Air double-click requires a functioning rear camera and loaded hand-tracking model.

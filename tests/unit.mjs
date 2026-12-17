@@ -45,3 +45,23 @@ air.reset();send('open',A,2);send('closed',A,2);assert.equal(send('closed',A,20)
 air.reset();send('open',A,2);send('closed',A,2);assert.equal(send('open',B,2)?.type,'cancel','release must be over the same target');
 air.reset();send('open',A,2);assert.equal(send('closed',A,1),undefined);assert.equal(air.update({pose:'closed',aim:null,palm:[100,150],scale:50,stamp:ts}),null,'duplicate detection frame ignored');
 console.log('PASS: index shape geometry and two distinct, target-locked air clicks; no dwell, hold, stale frame or hand loss activation');
+
+import {PointHoldGate,PlacementGate} from '../selection.js';
+const dw=new PointHoldGate();let time=0;const alpha={},beta={};
+const hold=(key,point,n,step=100,allowWithin=false)=>{let count=0;for(let i=0;i<n;i++){time+=step;if(dw.update({key,point,stamp:time,interval:900,allowWithin}))count++}return count};
+assert.equal(hold(alpha,[100,100],8),0,'must wait for full dwell');
+assert.equal(hold(alpha,[100,100],2),1,'stable pointing selects once');
+assert.equal(hold(alpha,[100,100],20),0,'stationary pointer cannot repeat');
+assert.equal(hold(beta,[100,100],20),0,'new UI underneath stationary pointer cannot click');
+assert.equal(hold(beta,[170,100],10),1,'deliberate move to another button re-arms');
+dw.cancel();assert.equal(hold(beta,[170,100],20),0,'tracking loss does not repeat the last activation');
+dw.reset();assert.equal(hold(alpha,[10,20],5),0);assert.equal(hold(alpha,[40,20],6),0,'movement resets dwell timer');
+assert.equal(hold(alpha,[40,20],5),1);
+dw.reset();assert.equal(hold(alpha,[20,20],5),0);time+=1000;assert.equal(hold(alpha,[20,20],5),0,'stale camera gap resets elapsed time');
+assert.equal(dw.update({key:alpha,point:[20,20],stamp:time,interval:900}),false,'duplicate sample cannot advance dwell');
+const pg=new PlacementGate([0,0,-1]);let pt=0;
+const placeFrames=(v,n)=>{let done=false;for(let i=0;i<n;i++){pt+=100;done=pg.update(v,pt)||done}return done};
+assert.equal(placeFrames([0,0,-1],25),false,'Move never drops at original location');
+assert.equal(placeFrames([.15,0,-.99],5),false,'must hold new position');
+assert.equal(placeFrames([.15,0,-.99],7),true,'stable moved window drops');
+console.log('PASS: fresh-frame point-and-hold, movement and repeat lock, placement hold and explicit displacement');

@@ -1,96 +1,373 @@
-# SK Vision XR 4.1: Air Double-Click & Comfort
-An upgraded phone-first spatial workspace based on Dhruv Saini's SK Vision fork (source commit 8d9da6d). The upstream project is MIT-licensed; the original license and copyright are preserved. This is a new experimental upgrade, not a native Vision Pro, Meta Quest or Wolvic port.
+# SK Vision XR 5
 
-## 1. Upload the complete project
-1. Extract the ZIP. Open the folder containing index.html.
-2. In GitHub, open your existing vision repository. Back up its current main branch first.
-3. Replace the existing source files with **all** files and folders from this package. Keep vendor/, companion/, tests/, .nojekyll and LICENSE. Do not upload the ZIP itself and do not put everything inside an extra directory.
-4. Commit to main. In Settings > Pages, use Deploy from a branch, main, /(root), as before.
-5. Wait for the deployment, then open https://dhruvsaini7838.github.io/vision/ on the phone. Refresh or clear the website's cached data if the old version is still visible.
+**A phone-first spatial computing experience**
 
-The root site is static and has no build step. Three.js and PeerJS are bundled locally. MediaPipe's hand model and runtime still load from external CDNs. Internet access is needed for online services, speech recognition and initial tracking assets.
+Mobile mixed-reality-style workspace with tracked hand interaction, dual-eye headset rendering, interactive spatial windows, a voice assistant, immersive environments, games and desktop browser streaming.
 
-## 2. First launch on your phone
-- Use Safari on iPhone or Chrome on Android. Unlock screen rotation and hold the phone horizontally before starting.
-- Choose **Air double-click (tracked index finger)**, the new default, if you want to point and select without touching the display. Allow the rear camera and wait for hand tracking to load. **Double pinch**, **Screen double-tap**, and **Head gaze** are alternatives. Camera-free startup falls back to screen double-tap if a hand mode was selected.
-- Select VR Headset Mode, grant motion permissions, and allow the rear camera if needed. VR without camera is also available.
-- The first XR4 launch loads safe neutral optics, larger controls, matching views in both eyes and a fresh workspace. XR3 calibration and layout are not reused because they may be the cause of double vision. Existing XR3 data is left untouched. Later launches restore your XR4 preferences and recenter the motion reference.
-- If you want Jarvis, enable it with a real physical tap before inserting the phone. Use One command if continuous voice recognition stops. Speech service availability and permissions depend on the browser.
-- Centre the phone in the headset with the rear camera uncovered if being used. Adjust the headset's physical focus and lens spacing if available. The browser does not measure your eyes, lens profile or physical focus, so it cannot automatically determine those values.
-- Use seated in a clear space. Do not walk, drive, or rely on camera passthrough to avoid obstacles. Stop if uncomfortable or if you see two separate images.
-- iPhone Safari may keep browser chrome; landscape lock/fullscreen may not be supported by every device. Use landscape manually when necessary.
+[**Launch SK Vision**](https://dhruvsaini7838.github.io/vision/) · [**GitHub repository**](https://github.com/Dhruvsaini7838/vision) · [**Desktop screen casting**](https://dhruvsaini7838.github.io/vision/cast.html)
 
-## 3. Selection and recovery in the headset
-The new Home dashboard opens automatically. It uses larger two-column tiles, high contrast and persistent rescue actions.
-- **Air double-click:** point your extended index finger at a button while keeping the other fingers relaxed. Bend the index finger down like clicking a mouse, straighten it, then repeat on the same tile within about 1.8 seconds. No pinch or screen contact is needed. The pointer locks while the index bends. The first click highlights amber; the second activates. Use a small but distinct bend, not just a straight finger moved up and down. The camera must see your hand.
-- **Double pinch:** aim with the index finger, touch thumb and index, release, then repeat on the same tile. The first arms; the second selects.
-- **Screen double-tap:** aim at the same tile, then tap it twice within 1.2 seconds. First tap highlights amber. The second confirms. Tap the same tile in either eye. A tap in an empty area can confirm the centre reticle. A headset clicker must send a real touch/click to the web page.
-- **Head gaze:** select this before wearing the headset if you cannot touch the screen. Aim using head movement and hold the reticle on a button. It activates after the dwell interval; move your head away before repeating. A head-movement lock prevents the newly opened menu from automatically activating another tile. This mode intentionally enables auto selection.
-- **Bluetooth input:** where the browser exposes a controller, A confirms the reticle and B returns Home. Enter/Space on a connected keyboard confirms the reticle; M or Escape returns Home. These are deliberate single confirmations. Bluetooth controllers may not be detected on all browsers.
-- **Classic pinch:** optional old single-pinch selection and drawing/dragging gestures. In Air double-click and Double pinch modes, legacy palm/fist/swipe and automatic dwell actions are bypassed so bending the finger cannot accidentally close the menu. Games use deliberate double-click hand actions and direct single touchscreen taps.
-- **Troubleshooting:** a detected hand should appear as a skeleton and moving cursor; keep the hand visible to the rear camera. The dock indicates tracking readiness and the first click. Use a distinct bend-and-release twice, in good lighting, without moving your whole hand. If the camera loses the hand, the pending click is cancelled. Use Screen double-tap or Head gaze if the model cannot load.
-- **Recovery strip:** Home opens the dashboard, Close closes the current menu, selected object, window or game as appropriate, Clear removes all current workspace objects, windows and drawings, Centre recentres and finds Home, Auto resets optics and opens Alignment, Mic toggles speech. The duplicated physical buttons work with one actual touch and do not depend on tracking or 3D hit testing.
-- Remove 3D items through Home > 3D objects > Remove last / selected or Remove ALL objects. After adding a 3D object, Close removes it. Clear is the emergency workspace reset, including drawings (not local media files).
+| Release | Platform | Development and maintenance |
+| :--- | :--- | :--- |
+| XR 5 | Browser-based, iOS and Android | **Dhruv Saini** |
 
-## 4. Calibration and Jarvis
-- Automatic startup optics: new XR4 settings default to identical-eye comfort rendering, 58 degree field of view, neutral offsets and distortion, larger UI and sharper render target. Matching eyes reduces software stereo disparity, but sacrifices binocular depth. Advanced calibration lets you enable true stereo.
-- If the view remains doubled, use Home > Calibrate > Auto clarity. This reapplies neutral settings and opens Alignment with a grid; Close hides the grid.
-- In Alignment, adjust Display eye separation, Vertical alignment, Left/Right horizontal position, Screen scale and Radial correction in small steps, using Next to see more. Keep the crosshairs within each lens. Settings are retained on this browser. Reset optics restores the defaults.
-- Advanced calibration contains more settings such as virtual IPD, camera crop and tracking settings. Physical focus or lens positioning may still require adjusting the actual headset.
-- Jarvis: tap Mic in the recovery strip, or Home > Controls > Jarvis / mic > Start mic or One command. Wait for Listening. Say "Hey Jarvis, calibrate it", "Jarvis, close it", "Hey Jarvis, clear scene", "Hey Jarvis, open menu", "Hey Jarvis, open games" or "Hey Jarvis, recenter". In one-command mode the wake phrase is optional. Recognized speech and executed commands are shown in the status. If recognition stops, try One command and check browser microphone and speech service permission. A physical tap may be necessary. Manual controls always remain available.
+## Contents
 
-## 5. Real browsing in both lenses
-Static web pages cannot embed or render every other site, and cross-origin iframes cannot be read as WebGL video textures. Do not use reverse proxies to bypass these controls. The included companion uses a real, dedicated Chromium window on your own computer. It streams live images to the phone while the phone sends navigation, clicks and keyboard input.
+- [Features](#features)
+- [Getting started](#getting-started)
+- [Hand interaction](#hand-interaction)
+- [Window management](#window-management)
+- [Headset calibration](#headset-calibration)
+- [Jarvis voice control](#jarvis-voice-control)
+- [Browser and media](#browser-and-media)
+- [Immersive environments and games](#immersive-environments-and-games)
+- [How it works](#how-it-works)
+- [Installation and deployment](#installation-and-deployment)
+- [Testing and limitations](#testing-and-limitations)
+- [License](#license)
+
+## Features
+
+### Spatial interface
+
+- Smartphone mode and landscape dual-eye VR headset mode.
+- Camera passthrough with floating interface panels and procedural 3D objects.
+- Interactive Home dashboard with large, high-contrast controls, application categories and paginated menus.
+- Movable and resizable windows, a spatial keyboard, drawing tools and workspace persistence.
+- Permanent Home, Close, Clear, Centre, Auto and Mic recovery controls.
+- Local optical settings, optional stereo depth and automatic startup comfort presets.
+
+### Natural interaction
+
+- **Point and hold (default):** Aim the tracked index finger at a control and hold steady until the circular dwell indicator completes. No pinch or double-click is required.
+- **Window movement:** Hold the Move control, shift the pointer to the desired position, then hold still to drop.
+- **Window resizing:** Smaller, Larger, Maximise/Restore size, Minimise and Close actions on each spatial window.
+- **Air double-click:** Optional legacy selection by bending and straightening the index finger twice.
+- **Double pinch:** Aim, pinch and release twice on the same target.
+- Stable target selection, first-click feedback, fresh-frame checks and gesture cancellation when tracking is lost.
+- Optional screen double-tap, screen single-tap, head-gaze dwell, classic pinch and compatible Bluetooth gamepad or keyboard input.
+- Dwell uses fresh camera samples, requires a stable target, and locks after activation until the pointer moves away. No automatic dwell selection in either air double-click mode.
+
+### Entertainment and productivity
+
+- Native browser-based workspace and a remote interactive desktop browser panel.
+- YouTube search, desktop tab casting, local video playback and 360-degree video support.
+- Procedural cinema, orbital station, alpine retreat and underwater environments.
+- Six spatial arcade games plus a balloon-pop game.
+- Jarvis voice commands, application launcher, clocks, weather and other utility panels.
+- In-headset address entry, browsing controls and virtual keyboard.
+
+## Getting started
+
+### Requirements
+
+- A modern smartphone with a camera-capable, WebGL-compatible browser.
+- Safari on iPhone or Chrome on Android is recommended.
+- A phone-based VR headset for dual-eye mode, with rear camera access if using hand tracking.
+- Internet access for initial hand-tracking model downloads and online services.
+- A Windows, macOS or Linux computer only if using the interactive desktop browser or desktop screen casting.
+
+### Launch
+
+1. Visit [SK Vision](https://dhruvsaini7838.github.io/vision/) on the phone.
+2. Hold the phone horizontally and enable screen rotation.
+3. Choose **Point and hold (recommended)**, the default selection method.
+4. Select **VR Headset Mode**, grant rear-camera permission and allow motion access if requested.
+5. Wait for the hand-tracking model to load and centre the phone inside the headset.
+6. Point at a menu tile and hold the index finger steady until the progress ring completes.
+
+For use without a headset, choose **Smartphone Mode**. For use without a camera, choose **VR without camera**. Hand-based modes fall back to head-gaze dwell; screen and external controls are also available.
+
+Use the headset seated in a clear space. Camera passthrough is not a reliable tool for navigating obstacles. Do not use the experience while walking, driving or operating equipment. Stop if the view causes discomfort.
+
+## Hand interaction
+
+### Point and hold
+
+1. Aim the index finger at the desired tile or toolbar control.
+2. Keep it steady for the configured dwell time (0.9 seconds by default).
+3. The green ring fills and the target activates once.
+4. Move away before selecting another option or repeating the same action.
+
+Only fresh hand-tracking samples advance the timer. Large pointer movement, losing the target or losing tracking cancels incomplete progress. After activation, a movement latch prevents a new menu from triggering beneath a stationary finger. Adjust Hold longer or Hold shorter in Home > Controls (next page), or use the dwell setting in advanced calibration.
+
+### Air double-click (optional legacy mode)
+
+1. Extend the index finger and point at the desired option.
+2. Bend and straighten the index finger as if clicking a mouse.
+3. The first click arms the target and highlights the selected tile.
+4. Repeat the movement on the same target within approximately 1.8 seconds to confirm.
+
+The pointer stays locked during the finger bend to reduce accidental targeting of nearby buttons. A pointing finger alone will not click. A long-held bend, missing tracking frames or a change to a different target cannot complete a valid click pair.
+
+Keep the hand in the rear camera's field of view, with good lighting and minimal motion of the whole hand. A visible bend and release is needed; moving a straight index finger up and down is not the same gesture.
+
+### Alternative controls
+
+| Control | How to use |
+| :--- | :--- |
+| Point and hold | Aim the index finger and hold steady until the ring fills. |
+| Double pinch | Point, pinch thumb and index finger, release, then repeat. |
+| Screen double-tap | Tap the same target twice within approximately 1.2 seconds. |
+| Screen single-tap | Select directly with a physical screen tap. |
+| Head gaze | Hold the centre reticle on a target for the configured dwell interval. |
+| Classic pinch | Use a single intentional pinch-and-release; includes legacy drawing and dragging gestures. |
+| Bluetooth controller | A confirms the centred selection and B returns Home, when supported by the browser. |
+| Bluetooth keyboard | Enter/Space confirms, M or Escape returns Home. |
+
+Change the input method from **Home > Controls**.
+
+### Recovery controls
+
+| Button | Function |
+| :--- | :--- |
+| Home | Return to the dashboard. |
+| Close | Close the active menu, window, game or selected 3D object. |
+| Clear | Remove workspace objects, close windows and clear in-app drawings. |
+| Centre | Reposition the view and menu. |
+| Auto | Restore the neutral optical preset. |
+| Mic | Enable or disable Jarvis. |
+
+The bottom recovery strip accepts physical taps independently of hand tracking. The spatial dock includes Home, Windows, Close and Centre. The Home menu also provides Clear and other recovery actions.
+
+## Window management
+
+Every supported spatial application window has a title-bar Move control and a toolbar with Smaller, Larger, Maximise, Minimise and Close.
+
+### Drag and drop without pinching
+
+1. Point and hold on **Move** in the window header or toolbar.
+2. Move the pointing finger in the desired direction. The window follows, keeping its original relative offset.
+3. Once the window is in the desired location, hold the finger still for about one second. A progress ring completes and the window is placed.
+4. The window stays at the chosen location. Move the pointer away before the next selection.
+
+The initial Move selection cannot immediately place the window. A distinct displacement is required. To cancel, point and hold at **Cancel move** in the spatial dock; losing hand tracking for an extended moment also cancels and returns the window to its original location. Head-gaze mode supports the same Move-and-hold workflow using head movement.
+
+### Resize, maximise and minimise
+
+| Action | Function |
+| :--- | :--- |
+| Smaller | Decrease the window size gradually. |
+| Larger | Increase the window size within the visible viewport. |
+| Maximise | Centre the window and expand it to fit the available field of view. |
+| Restore size | Restore the prior position and size after maximising. |
+| Minimise | Hide the window without closing it. |
+| Windows | Show open and minimised windows; hold Restore to bring a window back. |
+| Close | Close a window. |
+
+Workspace positions and supported window preferences are stored locally. The renderer limits windows to sensible dimensions in the headset; this is not room-scale positional tracking.
+
+## Headset calibration
+
+The first launch applies the XR4 comfort profile, matching images in both eyes, neutral offsets, larger UI surfaces and a 58-degree vertical field of view.
+
+To refine alignment:
+
+1. Open **Home > Calibrate > Auto clarity**.
+2. Use the alignment grid and adjust the horizontal separation, vertical position and individual eye offsets.
+3. Refine field of view, scale and lens distortion only as needed.
+4. Close calibration to return to the workspace. Settings are stored locally in the browser.
+
+Matching-eye mode reduces software-induced binocular disparity by displaying the same centre view in both eyes. Advanced calibration allows optional stereoscopic rendering.
+
+Physical lens focus, lens spacing and phone placement must be adjusted on the headset itself. The application cannot automatically measure these optical properties or the user's eyesight.
+
+## Jarvis voice control
+
+Enable Jarvis before inserting the phone into the headset, or open **Home > Controls > Jarvis / mic**. Allow microphone access and wait for the listening indicator.
+
+| Voice command | Result |
+| :--- | :--- |
+| Hey Jarvis, open menu | Open the Home dashboard |
+| Hey Jarvis, calibrate it | Apply the clarity preset |
+| Hey Jarvis, close it | Close the active item |
+| Hey Jarvis, remove 3D objects | Remove all 3D objects |
+| Hey Jarvis, clear scene | Reset the workspace |
+| Hey Jarvis, recenter | Reposition the view |
+| Hey Jarvis, open games | Open the games menu |
+| Hey Jarvis, open space station | Open the orbital environment |
+| Hey Jarvis, open YouTube | Open YouTube controls |
+| Hey Jarvis, search the web for virtual reality | Open remote web search |
+| Hey Jarvis, stop listening | Disable speech recognition |
+
+Jarvis uses browser speech recognition and a command parser. It does not require an AI API key or include a generative AI model. Use **One command** mode if continuous listening is unavailable. Microphone access and speech recognition depend on the browser and its speech service.
+
+## Browser and media
+
+### Phone-only experience
+
+The smartphone interface, local media player, procedural environments, games, drawing tools and 3D workspace operate directly on the phone. Website embeds are available where the target website permits framing.
+
+A static website cannot render arbitrary external web pages inside the headset or override their security restrictions. The headset browser panel instead supports an optional computer companion for interactive browsing.
 
 ### Interactive desktop browser
-On Windows, Mac or Linux with Node.js 20+ and npm:
-1. Extract the project on the computer. Open Terminal or PowerShell in the companion folder.
-2. Run:
-   ```sh
+
+For desktop-powered browsing inside both headset views:
+
+1. Install Node.js 20 or newer on the computer.
+2. Clone or download the repository, then open a terminal in its companion folder.
+
+   ```bash
+   cd companion
    npm install
    npm run install-browser
    npm start
    ```
-3. A dedicated Chromium window opens. Open http://127.0.0.1:8765 in your regular desktop Chrome/Edge. Keep the terminal, relay page and Chromium open. The relay listens on loopback only.
-4. On the phone, enter VR, open Remote browser / cast, choose Enter code, type the 16-character code displayed on your computer using the headset keyboard, then Go.
-5. Approve your own phone on the desktop. Wait until the live view appears. A URL entered before pairing is queued and opened after approval.
-6. Select Address or YouTube inside VR; type the link or search and press Go. Air double-click the focused webpage location (or double-tap the screen); classic pinch mode can also click. Focus a form field, use Type into page and submit text; use Enter/Tab/Backspace and scroll controls. All controls provides navigation, reload, tabs and disconnect. These commands operate the real browser rather than navigating your phone away.
-7. Disconnect to stop access; Ctrl+C in Terminal shuts down the isolated Chromium. No AI API key, browser account or companion cloud server is required. The default PeerJS signaling service and public STUN are used; restrictive networks/NAT may prevent a connection. For best results use the same trusted Wi-Fi with both devices online. Screenshot streaming is about 10-12 FPS and **does not carry audio**.
 
-The isolated desktop browser has a temporary profile by design. It is not the user's installed Chrome or Brave session. Third-party websites may require logins, block automated browsers, use DRM or demand additional permissions. Downloads are disabled. Avoid sensitive logins while screen sharing. Pair only with your device. No credentials are stored by the app; the content of the remote screen and input are transmitted to the approved receiver over WebRTC.
+3. Keep the launched dedicated Chromium browser and terminal running.
+4. On the computer, open [http://127.0.0.1:8765](http://127.0.0.1:8765) in Chrome or Edge.
+5. In SK Vision, open **Remote browser / cast** and enter the displayed 16-character pairing code.
+6. Approve the connection on the computer.
+7. Enter a URL or YouTube search inside VR. Select links with the configured gesture and use the virtual keyboard, scrolling controls and tab controls.
 
-### YouTube, cinema and other video with audio
-For smoother media playback with audio, open https://dhruvsaini7838.github.io/vision/cast.html on desktop Chrome/Edge. Pair using the new code and approve your device. Choose the screen/tab to share, select the browser tab playing YouTube and enable Share tab audio where offered. The player appears in both lenses. This is view-only, so use the desktop browser to choose/play videos. Click Sound on the phone once if needed; mobile autoplay restrictions can require a physical tap. DRM-protected video may appear black. Desktop screen capture audio support varies by operating system/browser.
+The computer must remain running during the session. Interactive browsing uses an isolated browser profile and streams screenshots with remote input; it does not control an existing installed browser session or carry audio.
 
-### Phone only
-The original smartphone mode, browser iframe, YouTube embed and local video player remain available. Only sites allowing embedding will show inside the original iframe. For arbitrary phone browsing, explicitly choose external browser or the phone view; it is not stereoscopic and leaves the headset viewport. On entering Browser or YouTube from headset mode the new address keyboard stays inside VR rather than opening a native URL prompt. A computer is required for fully interactive websites in the two-eye workspace. There is no native Android/iOS APK included.
+### Cinema and screen casting
 
-## 6. Environments and games
-Home > Environments:
-- Camera passthrough and original starfield
-- Midnight cinema: 3D auditorium with rows of seating
-- Orbital station: 3D structural frames, lights, stars and planet
-- Alpine retreat: procedural mountains, trees and deck
-- Ocean sanctuary: underwater rocks and animated fish
+For video playback or screen viewing with audio where the computer and browser support it:
 
-Apps > Games:
-- Hoop challenge: aim at ring and shoot, 60 seconds
-- Orbital explorer: target moving beacons, 60 seconds
-- Virtual racing: move horizontally to avoid traffic, three lives
-- Bowling: aim along the lane, knock down pins and clear ten for a bonus
-- Drums: four sound pads, matching the highlighted beat scores bonus points
-- Air hockey: steer paddle and strike against AI, first to seven
-- Original balloon pop remains available
+1. Open the [desktop casting page](https://dhruvsaini7838.github.io/vision/cast.html) in Chrome or Edge on the computer.
+2. Pair the phone and approve the session.
+3. Select a browser tab, window or screen to share.
+4. Enable tab audio if available.
 
-These are original seated spatial **arcade panels** rendered in both lenses, not full room-scale 6DoF games. Use the same controls and Restart, Pause/Resume, Action, Enable sound, or Exit game. Sound on mobile requires a physical interaction or browser-supported audio unlock. Scores and best scores are local to the phone. All assets are procedural and original.
+Casting is view-only; the desktop user controls the shared content. DRM-protected video may not appear. The local player is available for compatible videos stored on the phone.
 
-## 7. Original features and limitations
-Original drawing, movable windows, 3D objects, saved positions, stock/weather/clock panels, local video and 360-degree video remain. Online embeds may be blocked by their providers. In VR, remote browsing is preferred, with explicit phone view retained. The project does not incorporate proprietary HyperMagic or HyperXR code or Wolvic's native browser engine; their concepts inform the navigation, dual-eye controls and immersive spaces. The phone has orientation tracking, not hardware-grade positional tracking, eye tracking, true stereoscopic camera passthrough or spatial anchors. A modern dedicated VR headset is substantially more capable.
+## Immersive environments and games
 
-## 8. Tests
-Run `npm test` from the root for gesture, URL and voice parsing unit tests. The optional `npm run smoke` uses a locally installed Chromium/Chrome (set CHROME_PATH if needed) and a test-only loopback server that injects an inspection hook. The production site does not contain that hook. See TEST_REPORT.md for the tests actually run. Real phones, optical calibration, external speech recognition, live network casting, native browser availability and sustained thermal performance still need device testing.
+### Environments
 
-## Credits
-Original SK Vision: https://github.com/Sudhakaran7/SK-Vision
-Source fork: https://github.com/Dhruvsaini7838/vision
-Three.js and PeerJS: see the bundled license files under vendor/.
+| Environment | Experience |
+| :--- | :--- |
+| Camera passthrough | The real camera view with floating workspace panels. |
+| Starfield | A surrounding procedural space background. |
+| Midnight Cinema | A virtual auditorium with rows of seats. |
+| Orbital Station | Space station structures, lighting and planetary scenery. |
+| Alpine Retreat | Mountains, trees and a peaceful deck. |
+| Ocean Sanctuary | Underwater landscapes and animated fish. |
+
+Open **Home > Environments** to switch between them.
+
+### Arcade
+
+| Game | Objective |
+| :--- | :--- |
+| Hoop Challenge | Aim and score as many baskets as possible. |
+| Orbital Explorer | Target moving beacons. |
+| Virtual Racing | Steer to avoid traffic and survive. |
+| Bowling | Aim down the lane and knock down pins. |
+| Drums | Play sound pads and match the highlighted beats. |
+| Air Hockey | Steer your paddle and compete against the computer. |
+| Balloon Pop | Aim at balloons and pop them. |
+
+Open **Home > Games**. These experiences are spatial arcade panels rendered in both eyes, rather than room-scale VR titles. Use Restart, Pause/Resume, Action or Exit game as available. Mobile browser audio may require a physical interaction.
+
+## How it works
+
+```mermaid
+flowchart TD
+  A[Rear camera] --> B[Hand landmark detection]
+  B --> C[Finger pose and gesture validation]
+  C --> D[Target selection and dwell confirmation]
+  E[Device orientation and touch] --> D
+  D --> F[Spatial interface and workspace]
+  G[Browser speech recognition] --> F
+  H[Environment and game engines] --> F
+  I[Optional desktop companion] <--> F
+  F --> J[WebGL renderer]
+  J --> K[Left eye]
+  J --> L[Right eye]
+```
+
+### Technology stack
+
+| Layer | Implementation |
+| :--- | :--- |
+| Interface | HTML, CSS and JavaScript ES modules |
+| Graphics | Three.js, WebGL and Canvas |
+| Hand tracking | MediaPipe Hand Landmarker |
+| Gesture processing | Landmark geometry, temporal validation and target locking |
+| Orientation | DeviceOrientation API |
+| Voice | Web Speech API with local command parsing |
+| Connectivity | PeerJS/WebRTC and an optional Node.js browser companion |
+| Storage | Browser localStorage for workspace preferences |
+| Hosting | GitHub Pages, static frontend |
+
+### Repository structure
+
+```text
+vision/
+├── index.html              # Mobile and headset entry point
+├── app.js                  # Spatial workspace and application logic
+├── headset.js              # Dual-eye rendering and hit testing
+├── calibration.js          # Optical settings and comfort profile
+├── gestures.js             # Hand gesture validation
+├── selection.js            # Point-and-hold and placement gates
+├── voice.js                # Jarvis commands and microphone handling
+├── environments.js         # Procedural environments
+├── arcade.js               # Arcade game engine
+├── workspace-tools.js      # Browser and keyboard tools
+├── remote.js               # Remote browser receiver
+├── cast.html               # Desktop casting page
+├── sender.js               # Screen sharing sender
+├── companion/              # Optional desktop browser service
+├── vendor/                 # Bundled dependencies and licenses
+├── tests/                  # Automated tests
+├── TEST_REPORT.md          # Verification and known limitations
+└── LICENSE                 # MIT license
+```
+
+## Installation and deployment
+
+No frontend package installation or build step is required for GitHub Pages.
+
+### Run locally
+
+```bash
+git clone https://github.com/Dhruvsaini7838/vision.git
+cd vision
+python -m http.server 8000
+```
+
+Open [http://localhost:8000](http://localhost:8000) on the computer. Camera and microphone features require a secure context, so use HTTPS for access from a separate phone.
+
+### Deploy with GitHub Pages
+
+1. Place the application files and folders directly in the repository root.
+2. Include the vendor folder, companion folder and `.nojekyll` file.
+3. Commit the files to the main branch.
+4. In **Settings > Pages**, choose **Deploy from a branch**, select **main** and **/(root)**.
+5. Wait for GitHub Pages deployment and open the published URL.
+
+If an older release is still displayed, refresh the page or try a private browser tab.
+
+## Testing and limitations
+
+```bash
+npm test
+npm run smoke
+```
+
+The smoke test requires a local Chrome or Chromium executable. Set `CHROME_PATH` when necessary.
+
+XR5 has automated coverage for fresh-frame point-and-hold, anti-repeat locking, drag and drop, resize, maximise/restore, minimise/restore, cancellation, legacy double-click and double pinch, visual rendering, object recovery, in-headset URL entry, game launch and simulated voice commands. The browser tests inject synthetic hand landmarks and recognition events. See [TEST_REPORT.md](TEST_REPORT.md) for the detailed test record.
+
+Important limitations:
+
+- Actual tracking precision and headset optics vary by phone, lighting and camera placement.
+- Physical lens focus and eye spacing must be adjusted manually.
+- Continuous voice recognition, orientation locking and fullscreen support vary by browser.
+- Single-camera passthrough does not provide real binocular depth or positional 6DoF tracking.
+- Full browsing of arbitrary websites in VR requires a running computer companion.
+- The app is a browser-based project, not a native iOS or Android application.
+
+## License
+
+This project is distributed under the [MIT License](LICENSE). Keep the license and copyright notices provided with the software and its bundled dependencies when redistributing it.
+
+## Maintainer
+
+**Dhruv Saini**
+
+[GitHub profile](https://github.com/Dhruvsaini7838) · [Project website](https://dhruvsaini7838.github.io/vision/)
+
+For bugs, improvement ideas or feature requests, [open an issue](https://github.com/Dhruvsaini7838/vision/issues).

@@ -1,11 +1,11 @@
-import {PinchGate,AirDoubleGate,indexStraightness} from './gestures.js?v=4.1.0';
-import {TapSelector} from './selection.js?v=4.1.0';
+import {PinchGate,AirDoubleGate,indexStraightness} from './gestures.js?v=5.0.0';
+import {TapSelector,PointHoldGate,PlacementGate} from './selection.js?v=5.0.0';
 import {createEnvironments,ENVIRONMENTS} from './environments.js';
 import {Arcade,GAMES} from './arcade.js';
 import {RemoteReceiver,destinationURL} from './remote.js';
-import {Headset} from './headset.js?v=4.1.0';
-import {setupJarvis} from './voice.js?v=4.1.0';
-import {controls,settings,adjust,resetCalibration,applyReadabilityPreset,prepareComfortStartup,setupCalibration,cameraRect} from './calibration.js?v=4.1.0';
+import {Headset} from './headset.js?v=5.0.0';
+import {setupJarvis} from './voice.js?v=5.0.0';
+import {controls,settings,adjust,resetCalibration,applyReadabilityPreset,prepareComfortStartup,setupCalibration,cameraRect} from './calibration.js?v=5.0.0';
 import {setupBrowser,setupKeyboard,button} from './workspace-tools.js';
 import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
@@ -21,6 +21,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 prepareComfortStartup();
 const tapSelector=new TapSelector(1200);let tapHighlight=null;
 const airGate=new AirDoubleGate();let airHighlight=null;
+const pointHold=new PointHoldGate(),moveCancelHold=new PointHoldGate();let moveState=null;
 
 /* ---------- renderers: CSS3D for screens, WebGL for 3D objects ---------- */
 const camera = new THREE.PerspectiveCamera(66, W / H, 1, 20000);
@@ -109,7 +110,8 @@ const vid = makePanel(`
   </div>`, 760, '', 1950);
 const info = makePanel(`
   <h2>How to select</h2>
-  <p><b>Air double-click</b> Point your index finger, bend and straighten it twice. Amber means first click.</p>
+  <p><b>Point and hold</b> Aim the index finger until the progress ring completes. Move away to select again.</p>
+  <p><b>Move windows</b> Hold Move, move your finger, then hold still to drop. Use Larger/Smaller and Maximise.</p>
   <p><b>Double pinch</b> is also available. Close and reopen thumb and index twice.</p>
   <p><b>Screen double-tap</b> works as a fallback.</p>
   <p><b>Head gaze</b> in Controls lets you select by looking and holding.</p>
@@ -207,6 +209,7 @@ function stockOverview(){
 }
 let kText = '';
 function front(o, yOff = 0, yaw = 0){
+  if(moveState&&moveState.panel!==o)finishMove(false);
   const dir=fwd().applyAxisAngle(UP,yaw);
   dir.y+=yOff;dir.normalize();
   if(o!==hub){
@@ -397,6 +400,7 @@ function animObjects(dt, t){
 /* ---------- modes: ui / draw / game ---------- */
 let mode = 'ui';
 function setMode(m){
+  if(moveState)finishMove(false);
   if (mode === 'game' && m !== 'game') endGame();
   if(mode==='arcade'&&m!=='arcade'){arcadePanel.element.hidden=true;arcade.paused=true;}
   if(vr)hub.element.hidden=true;
@@ -580,7 +584,8 @@ const acts = {
 };
 function run(b){
   if(!b||!b.isConnected||b.disabled)return;
-  resetAir();
+  if(moveState&&!['cancelMove','homeMenu','closeActive','clearScene','recenter'].includes(b.dataset.act))return;
+  pointHold.cancel();resetAir();
   tapSelector.reset();if(tapHighlight){tapHighlight.classList.remove('armed');tapHighlight=null}
   b.classList.add('flash'); setTimeout(() => b.classList.remove('flash'), 180);
   const inRing = !!b.closest('#ring');
@@ -790,6 +795,25 @@ function handleAir(P,size,pd,hands,dt){
   return hands.map(h=>h[8]);
 }
 
+function trackPoint(P,size){
+  if(!cur.on){cur.x=P[8][0];cur.y=P[8][1];cur.on=true;cur.sample=-Infinity}
+  if(lastGood>cur.sample){cur.sample=lastGood;const alpha=.65;cur.x+=(P[8][0]-cur.x)*alpha;cur.y+=(P[8][1]-cur.y)*alpha}
+  return size>12&&Number.isFinite(cur.x)&&Number.isFinite(cur.y);
+}
+function handlePointHold(P,size,hands){
+  const valid=trackPoint(P,size);
+  if(moveState){pointHold.cancel();setHover(null);return hands.map(h=>h[8])}
+  const target=valid?airAim(cur.x,cur.y):null;
+  setHover(target?.button||null);
+  if(!valid){pointHold.cancel();return []}
+  const tolerance=Math.max(13,W*.031),release=Math.max(21,W*.045);
+  if(pointHold.update({key:target?.key,point:[cur.x,cur.y],stamp:lastGood,interval:Math.max(500,settings.dwell*1000),tolerance,release,allowWithin:!!target?.media})){
+    if(target?.button?.isConnected&&!target.button.closest('[hidden]'))run(target.button);
+    else if(target?.media&&!target.media.panel.element.hidden)mediaAction(target.media);
+  }
+  if(mode==='arcade'){const h=mediaHit(cur.x,cur.y);if(h?.panel===arcadePanel)arcade.move(h.x,h.y)}
+  return hands.map(h=>h[8]);
+}
 function handle(dt){
   hx.clearRect(0, 0, W, H);
   if(res)trackingRect=cameraRect(W,H,cam.videoWidth||W,cam.videoHeight||H,vr?settings:{zoom:1,crop:0,panX:0,panY:0});
@@ -801,15 +825,16 @@ function handle(dt){
   hands.sort((a, b) => (b.side === handCfg.pointer) - (a.side === handCfg.pointer));
   sides = hands.map(h => h.side).sort().join('+');
   if (!hands.length || inputMode==='head'){
-    resetAir();pend=null; pinchGate.reset();if (pinching) pinchEnd(); primarySide='';pinchSample=-Infinity;fistT=0;palmPos=null;dwellDone=dwellEl=null;swipe=null; cur.on = false; palmT = 0; palmLock = false; dwellT = 0; setHover(null); sides = '';
+    resetAir();pointHold.cancel();pend=null; pinchGate.reset();if (pinching) pinchEnd(); primarySide='';pinchSample=-Infinity;fistT=0;palmPos=null;dwellDone=dwellEl=null;swipe=null; cur.on = false; palmT = 0; palmLock = false; dwellT = 0; setHover(null); sides = '';
     if (ringOn){ ringKeep -= dt; if (ringKeep <= 0) hideRing(); }
     for (const o of panels) if(o.element.classList.contains('aim'))o.element.classList.remove('aim');
     return [];
   }
   if (showSkel) hands.forEach(P => drawHand(P, dist(P[0], P[9])));
   const P = hands[0], size = dist(P[0], P[9]) || 1, pd = dist(P[4], P[8]) / size;
-  if(primarySide && primarySide!==P.side){resetAir();pend=null;pinchGate.reset();pinchEnd();cur.on=false;setHover(null);dwellT=0;dwellDone=dwellEl=null;swipe=null;pinchAt=performance.now()}
+  if(primarySide && primarySide!==P.side){resetAir();pointHold.cancel();pend=null;pinchGate.reset();pinchEnd();cur.on=false;setHover(null);dwellT=0;dwellDone=dwellEl=null;swipe=null;pinchAt=performance.now()}
   primarySide=P.side;
+  if(vr&&(moveState||selectionMode==='pointHold'))return handlePointHold(P,size,hands);
   if(vr&&isAirMode())return handleAir(P,size,pd,hands,dt);
   const ext = (t, p) => dist(P[0], P[t]) > dist(P[0], P[p]) * 1.12;
   const pointing = ext(8, 6) && !ext(12, 10) && !ext(16, 14) && pd > .42;
@@ -897,9 +922,10 @@ const yawOf = v => Math.atan2(-v.x, -v.z);
 const rel = v => v.clone().applyAxisAngle(UP, -homeYaw).toArray().map(n => Math.round(n));
 const abs = a => new THREE.Vector3().fromArray(a).applyAxisAngle(UP, homeYaw);
 function saveLayout(){
+  if(moveState)return;
   try {
     const L = {world, yt: ytId, web: browserTools.url(), st: q(stocks, '.stf').getAttribute('src') || '', panels: {}, objs: [], strokes: []};
-    for (const [k, o] of Object.entries(NAMED)) L.panels[k] = {p: rel(o.position), scale:o.scale.x, viewZoom:o.userData.viewZoom, d: Math.round(o.userData.dist), h: !!o.element.hidden};
+    for (const [k, o] of Object.entries(NAMED)) L.panels[k] = {p: rel(o.position), scale:o.scale.x, viewZoom:o.userData.viewZoom, d: Math.round(o.userData.dist), h: !!o.element.hidden,min:!!o.userData.minimised};
     L.objs = objects.map(o => ({k: o.userData.kind, p: rel(o.position), s: +o.scale.x.toFixed(2), r: [+o.rotation.x.toFixed(2), +o.rotation.y.toFixed(2)]}));
     const keyOf = o => Object.keys(NAMED).find(k => NAMED[k] === o);
     L.strokes = !keepDraw ? [] : strokes.slice(-80).map(s => s.panel ? {c: s.c, brush:s.brush,line:s.line, on: keyOf(s.panel), pts: s.pts.map(v => v.toArray().map(n => Math.round(n)))} : {c: s.c, brush:s.brush,line:s.line, pts: s.pts.map(rel)});
@@ -912,7 +938,7 @@ function restoreLayout(){
   if (!L){ layout(); toast('Pinch Play to start, then tap 🔊 (bottom left) for sound'); return false; }
   for (const [k, v] of Object.entries(L.panels || {})){
     const o = NAMED[k]; if (!o || !v.p) continue;
-    o.userData.viewZoom=THREE.MathUtils.clamp(v.viewZoom||1,.6,2);o.scale.setScalar(THREE.MathUtils.clamp(v.scale || 1,.4,2));o.userData.visitedInVR=true;o.userData.dist = v.d || o.userData.dist; o.position.copy(abs(v.p)); o.lookAt(0, 0, 0); o.element.hidden = !!v.h;
+    o.userData.viewZoom=THREE.MathUtils.clamp(v.viewZoom||1,.6,2);o.scale.setScalar(THREE.MathUtils.clamp(v.scale || 1,.4,2));o.userData.visitedInVR=true;o.userData.dist = v.d || o.userData.dist; o.position.copy(abs(v.p)); o.lookAt(0, 0, 0); o.element.hidden = !!v.h;o.userData.minimised=!!v.min;
   }
   $('#bWx').textContent = wx.element.hidden ? 'Show weather' : 'Hide weather';
   if(L.web)browserTools.open(L.web,false);
@@ -1062,9 +1088,9 @@ const embedPanels=[vid,web,sp,stocks];
 for(const p of embedPanels) {
   const b=button('phoneView','View on phone');b.className='vrOnly';p.element.append(b);
 }
-for(const p of [...Object.values(NAMED),media]){
+for(const p of [...Object.values(NAMED),media,photo,arcadePanel]){
   let bar=q(p,'.pctl');if(!bar){bar=document.createElement('div');bar.className='pctl';p.element.append(bar)}
-  bar.append(button('minimise','−',{label:'Minimise'}),button('maximise','□',{label:'Maximise'}),button('windowClose','×',{label:'Close window'}));
+  bar.replaceChildren(button('moveWindow','Move'),button('pSmall','Smaller −'),button('pBig','Larger +'),button('maximise','Maximise'),button('minimise','Minimise'),button('windowClose','Close'));
 }
 function arrangeDock(){
   if(!vr)return;
@@ -1100,7 +1126,7 @@ function setVolume(delta){
   volume=THREE.MathUtils.clamp(volume+delta,0,100);ytCmd('setVolume',[volume]);video.volume=castV.volume=volume/100;toast('Player volume '+volume+'%');
 }
 function openHub(tab='Home'){
-  resetAir();
+  if(moveState)finishMove(false);pointHold.cancel();resetAir();
   if(vr && flatO)flatOff();
   tapSelector.reset();hubTab=tab;hubPage=0;hideRing();toggleMenu(false);renderHub();front(hub);
   // Keep the menu in front even when a window has been brought very close.
@@ -1114,7 +1140,11 @@ function renderHub(){
   const bar=q(hub,'.bar');
   const items=[];
   if(hubTab==='Home'){
-    for(const [a,l,i] of [['calHub','Calibrate','OPTICS'],['input','Controls','SETUP'],['arcadeMenu','Games','PLAY'],['environments','Environments','WORLD'],['webHere','Browser','WEB'],['objectMenu','3D objects','3D'],['ytHere','YouTube','PLAY'],['local','Local cinema','FILM'],['quick','Settings','SETUP'],['launcher','All apps','APPS'],['voiceMenu','Jarvis / mic','SETUP'],['remoteOpen','Remote browser','LINK'],['closeActive','Close active','CLOSE'],['clearScene','Clear scene','RESET']])items.push(button(a,l,{icon:i}));
+    for(const [a,l,i] of [['calHub','Calibrate','OPTICS'],['input','Controls','SETUP'],['arcadeMenu','Games','PLAY'],['environments','Environments','WORLD'],['webHere','Browser','WEB'],['objectMenu','3D objects','3D'],['windowManager','Windows','APPS'],['ytHere','YouTube','PLAY'],['local','Local cinema','FILM'],['quick','Settings','SETUP'],['launcher','All apps','APPS'],['voiceMenu','Jarvis / mic','SETUP'],['remoteOpen','Remote browser','LINK'],['closeActive','Close active','CLOSE'],['clearScene','Clear scene','RESET']])items.push(button(a,l,{icon:i}));
+  } else if(hubTab==='Windows'){
+    const list=panels.filter(p=>p!==hub&&p!==dock&&(!p.element.hidden||p.userData.minimised));
+    if(!list.length)items.push(button('launcher','Open an app'));
+    for(const p of list)items.push(button('bringWindow',(p.userData.minimised?'Restore ':'Bring ')+captions(p),{id:p.uuid}));
   } else if(hubTab==='Objects'){
     items.push(button('addObj','Add object'),button('removeObj','Remove last / selected'),button('clearObjects','Remove ALL objects'));
     for(const [i,m] of MAKERS.entries())items.push(button('spawnObject',m[0],{id:String(i)}));
@@ -1140,8 +1170,8 @@ function renderHub(){
     items.push(button('autoSetup','Auto setup'),button('grid','Grid '+(grid?'on':'off')),button('resetOptics','Reset defaults'));
     for(const k of shortSettings){items.push(button('settingMinus',controls[k][0]+' − '+settings[k],{k}),button('settingPlus',controls[k][0]+' +',{k}))}
   } else if(hubTab==='Controls'){
-    for(const [v,l] of [['air','Air double-click'],['pinchDouble','Double pinch'],['double','Screen double-tap'],['dwell','Hands-free gaze'],['single','Screen single-tap'],['pinch','Classic pinch']]){const b=button('selectMethod',l,{id:v});b.classList.toggle('sel',selectionMode===v);items.push(b)}
-    items.push(button('voiceMenu','Jarvis / mic'),button('helpHere','How to select'));
+    for(const [v,l] of [['pointHold','Point & hold'],['dwell','Head gaze hold'],['double','Screen double-tap'],['single','Screen single-tap'],['air','Air double-click'],['pinchDouble','Double pinch'],['pinch','Classic pinch']]){const b=button('selectMethod',l,{id:v});b.classList.toggle('sel',selectionMode===v);items.push(b)}
+    items.push(button('voiceMenu','Jarvis / mic'),button('helpHere','How to select'),button('dwellSlower','Hold longer'),button('dwellFaster','Hold shorter'));
   } else {
     items.push(button('launcher','Apps'),button('recenter','Recenter'),button('headset',vr?'Exit VR':'Enter VR'),button('handsToggle','Tracking '+(handsPaused?'off':'on')),
       button('pass','Passthrough '+(passthrough?'on':'off')),button('autoSetup','Auto setup'),button('voice',jarvis.enabled?'Stop Jarvis':'Enable Jarvis'),button('cameraPower','Camera '+(cam.srcObject?.active?'on':'off')),button('input','Control method'),button('calHub','Calibration'),
@@ -1167,7 +1197,8 @@ function renderHub(){
   }));
 }
 function refreshDock(){
-  const bar=q(dock,'.bar');bar.replaceChildren(button('homeMenu','Home'),button('closeActive','Close'),button('clearScene','Clear'),button('recenter','Centre'));
+  const bar=q(dock,'.bar');if(moveState){bar.replaceChildren(button('cancelMove','Cancel move'));return}
+  bar.replaceChildren(button('homeMenu','Home'),button('windowManager','Windows'),button('closeActive','Close'),button('recenter','Centre'));
   if(mode==='draw')bar.append(button('drawColor','Colour'),button('brush','Brush ×'+brush),button('undo','Undo'),button('clearDraw','Clear'),button('penMode',penLine?'Line':'Free'),button('exitMode','Done'));
   if(mode==='game')bar.append(button('exitMode','End game'));
   if(mode==='arcade')bar.append(button('arcadeShoot','Action'),button('arcadeExit','Exit game'));
@@ -1175,13 +1206,14 @@ function refreshDock(){
 function setInput(){openHub('Controls')}
 function isAirMode(){return selectionMode==='air'||selectionMode==='pinchDouble'}
 function selectMethod(value){
-  if(!['air','pinchDouble','double','dwell','single','pinch'].includes(value))return;
-  selectionMode=value;gazeLock=null;inputMode=(isAirMode()||value==='pinch')?'combined':'head';handsPaused=inputMode==='head';
+  if(!['pointHold','air','pinchDouble','double','dwell','single','pinch'].includes(value))return;
+  if(selectionMode!==value){pointHold.reset();if(value==='pointHold'&&cur.on)pointHold.lock={key:null,point:[cur.x,cur.y],allowWithin:true}}
+  selectionMode=value;gazeLock=null;inputMode=(value==='pointHold'||isAirMode()||value==='pinch')?'combined':'head';handsPaused=inputMode==='head';
   resetInput();if(inputMode==='combined'&&cam.srcObject?.active)ensureHands();
-  toast(isAirMode()?(cam.srcObject?.active?'Aim your index finger, then '+(value==='air'?'bend twice':'pinch twice'):'Camera required for air clicks'):'Selection: '+value);
+  toast(value==='pointHold'?(cam.srcObject?.active?'Point and hold to select':'Camera needed for hand pointing'):isAirMode()?(cam.srcObject?.active?'Aim your index finger, then '+(value==='air'?'bend twice':'pinch twice'):'Camera required for air clicks'):'Selection: '+value);
   if(!hub.element.hidden)renderHub();
 }
-function resetInput(){resetAir();tapSelector.reset();if(tapHighlight){tapHighlight.classList.remove('armed');tapHighlight=null}pend=null;pinchGate.reset();pinchEnd();setHover(null);cur.on=false;res=null;dwellDone=dwellEl=gazeEl=null;dwellT=gazeTime=0;gazeDone=false;swipe=null;primarySide='';pinchSample=-Infinity;palmLock=false;palmT=0;}
+function resetInput(){if(moveState)finishMove(false);pointHold.cancel();resetAir();tapSelector.reset();if(tapHighlight){tapHighlight.classList.remove('armed');tapHighlight=null}pend=null;pinchGate.reset();pinchEnd();setHover(null);cur.on=false;res=null;dwellDone=dwellEl=gazeEl=null;dwellT=gazeTime=0;gazeDone=false;swipe=null;primarySide='';pinchSample=-Infinity;palmLock=false;palmT=0;}
 function requestLandscape(){
   const lock=()=>screen.orientation?.lock?.('landscape')?.catch(()=>{});
   if(!document.fullscreenElement && document.documentElement.requestFullscreen)document.documentElement.requestFullscreen().then(lock,lock);
@@ -1204,7 +1236,58 @@ function switchMode(value){
 }
 function zoomPanel(p,factor){
   if(!vr){resizeP(p,1/factor);return}
-  p.userData.viewZoom=THREE.MathUtils.clamp((p.userData.viewZoom||1)*factor,.6,2);
+  p.userData.maxPrev=null;
+  p.userData.viewZoom=THREE.MathUtils.clamp((p.userData.viewZoom||1)*factor,.52,1.6);
+  updateMaxLabel(p);saveLayout();toast('Window size '+Math.round(p.userData.viewZoom*100)+'%');
+}
+function updateMaxLabel(p){const b=q(p,'[data-act=maximise]');if(b)b.textContent=p.userData.maxPrev?'Restore size':'Maximise'}
+function maximisePanel(p){
+  if(!vr){focusToggle(p);return}
+  if(p.userData.maxPrev){const old=p.userData.maxPrev;p.userData.maxPrev=null;p.userData.viewZoom=old.zoom;p.userData.dist=old.dist;p.position.copy(old.pos);p.lookAt(0,0,0)}
+  else{p.userData.maxPrev={zoom:p.userData.viewZoom||1,dist:p.userData.dist,pos:p.position.clone()};p.userData.viewZoom=1.6;front(p)}
+  updateMaxLabel(p);saveLayout();
+}
+function startWindowMove(p){
+  if(!vr){toast('Drag the panel header to move it');return}
+  if(!p||p===hub||p===dock||p.element.hidden)return;
+  if(moveState)finishMove(false);
+  const source=cur.on&&inputMode==='combined'?'hand':'head';
+  const x=source==='hand'?cur.x:W/2,y=source==='hand'?cur.y:H/2;
+  const centre=scrOf(p.position);
+  const ox=centre[0]-x,oy=centre[1]-y;
+  const origin=rayDir(THREE.MathUtils.clamp(centre[0],W*.14,W*.86),THREE.MathUtils.clamp(centre[1],H*.15,H*.78));
+  moveState={panel:p,source,ox,oy,saved:p.position.clone(),dist:p.userData.dist,gate:new PlacementGate(origin.toArray()),lastSeen:performance.now()};
+  moveCancelHold.reset();pointHold.cancel();p.element.classList.add('held');lastWindow=p;refreshDock();arrangeDock();toast('Move pointer to reposition; hold still to place');
+}
+function finishMove(commit){
+  if(!moveState)return;
+  const m=moveState;moveState=null;
+  if(!commit){m.panel.position.copy(m.saved);m.panel.lookAt(0,0,0)}
+  m.panel.element.classList.remove('held');moveCancelHold.reset();pointHold.cancel();
+  // Require a fresh movement away from the drop position before another selection.
+  pointHold.lock={key:null,point:[m.source==='hand'?cur.x:W/2,m.source==='hand'?cur.y:H/2],allowWithin:true};
+  if(m.source==='head'){gazeLock=camera.quaternion.clone();gazeTime=0;gazeDone=true}
+  refreshDock();if(commit){saveLayout();toast('Window placed')}else toast('Move cancelled');
+}
+function movementFrame(now){
+  const m=moveState;if(!m)return;
+  const hand=m.source==='hand',valid=!hand||(cur.on&&now-lastGood<350);
+  const x=hand?cur.x:W/2,y=hand?cur.y:H/2;
+  if(!valid){m.gate.pause();moveCancelHold.cancel();if(now-m.lastSeen>1400)finishMove(false);return {x,y,on:false,progress:0}}
+  m.lastSeen=now;
+  const stamp=hand?lastGood:now;
+  const cancel=pick(x,y);const cancelButton=cancel?.dataset.act==='cancelMove'?cancel:null;
+  if(cancelButton){
+    m.gate.pause();setHover(cancelButton);
+    if(moveCancelHold.update({key:cancelButton,point:[x,y],stamp,interval:800})){finishMove(false);return {x,y,on:true,progress:0}}
+    return {x,y,on:true,progress:moveCancelHold.progress};
+  }
+  moveCancelHold.cancel();setHover(null);
+  const cx=THREE.MathUtils.clamp(x+m.ox,W*.14,W*.86),cy=THREE.MathUtils.clamp(y+m.oy,H*.15,H*.78);
+  const direction=rayDir(cx,cy);
+  place(m.panel,direction,m.dist);
+  if(m.gate.update(direction.toArray(),stamp)){finishMove(true);return {x,y,on:true,progress:0}}
+  return {x,y,on:true,progress:m.gate.progress};
 }
 const zoomTarget=()=>hub.element.hidden?lastWindow:hub;
 function clearObjects(){
@@ -1219,6 +1302,7 @@ function removeObject(){
   objects.splice(objects.indexOf(o),1);disposeObject(o);selectedObject=null;saveLayout();toast('Object removed');
 }
 function closeActive(){
+  if(moveState){finishMove(false);return}
   resetInput();if(!hub.element.hidden){hub.element.hidden=true;grid=false;return}
   if(mode!=='ui'){setMode('ui');return}
   if(showMedia360){stopSphere();video.pause();return}
@@ -1244,7 +1328,7 @@ function autoSetup(){
   if(!active){st('Clarity preset ready · align each target through its lens if needed');return}
   resetInput();
   for(const p of panels){
-    p.userData.viewZoom=1;p.userData.prev=null;
+    p.userData.viewZoom=1;p.userData.prev=null;p.userData.maxPrev=null;updateMaxLabel(p);
     if(p===hub||p===dock)continue;
     p.scale.setScalar(1);
     p.userData.dist=p===kb?settings.keyboardDepth:settings.depth;
@@ -1346,6 +1430,9 @@ Object.assign(acts,{
   zoomMore:b=>zoomPanel(b.closest('.panel')===hub.element?hub:zoomTarget(),1.2),
   zoomLess:()=>zoomPanel(zoomTarget(),1/1.2),
   pBig:b=>zoomPanel(owner(b),1.2),pSmall:b=>zoomPanel(owner(b),1/1.2),
+  moveWindow:b=>startWindowMove(owner(b)),cancelMove:()=>finishMove(false),
+  windowManager:()=>openHub('Windows'),bringWindow:b=>{const p=panels.find(p=>p.uuid===b.dataset.id);if(p){if(p===arcadePanel){setMode('arcade');arcade.paused=false}front(p);saveLayout();toast('Window ready')}},
+  dwellSlower:()=>{adjust('dwell',settings.dwell+.1);toast('Hold '+settings.dwell.toFixed(1)+' s')},dwellFaster:()=>{adjust('dwell',settings.dwell-.1);toast('Hold '+settings.dwell.toFixed(1)+' s')},
   embedBack:()=>switchMode(true),
   savePhoto:()=>{const a=document.createElement('a');a.download='sk-vision.jpg';a.href=q(photo,'img').src;a.click();toast('Use a finger tap if your browser requests confirmation')},
   fullscreen:async()=>{
@@ -1361,12 +1448,12 @@ Object.assign(acts,{
   nextPage:()=>{hubPage++;renderHub()},prevPage:()=>{hubPage--;renderHub()},
   settingPlus:b=>settingButton(b.dataset.k,1),settingMinus:b=>settingButton(b.dataset.k,-1),
   headset:()=>switchMode(!vr),grid:()=>{grid=!grid;renderHub()},input:setInput,
-  handsToggle:()=>selectMethod(inputMode==='head'?'air':'double'),
+  handsToggle:()=>selectMethod(inputMode==='head'?'pointHold':'dwell'),
   cameraPower:async()=>{
     if(cameraBusy)return;
     if(cam.srcObject?.active){
       cam.srcObject.getTracks().forEach(t=>t.stop());cam.srcObject=null;resetInput();
-      if(inputMode==='combined')selectMethod('double');toast('Camera off');
+      if(inputMode==='combined')selectMethod('dwell');toast('Camera off');
     }else{
       try{await openCamera();lastT=-1;ensureHands();toast('Camera on')}
       catch(e){toast('Camera unavailable · '+e.message)}
@@ -1385,8 +1472,8 @@ Object.assign(acts,{
   videoURL:()=>edit($('#url'),()=>{acts.load();front(vid)},'YouTube link'),
   castInput:()=>edit($('#castCode'),()=>acts.castGo(),'16-character pairing code'),psCode:()=>acts.castInput(),
   cinema:()=>{cinema=!cinema;setWorld(world);const p=showMedia360?media:lastWindow;if(cinema&&p!==hub){p.userData.dist=1050;front(p)}toast(cinema?'Cinema lighting on':'Cinema lighting off')},
-  minimise:b=>{const p=owner(b);p.userData.minimised=true;p.element.hidden=true;toast('Minimised · reopen from Apps')},
-  maximise:b=>focusToggle(owner(b)),windowClose:b=>{const p=owner(b);p.userData.minimised=false;p.element.hidden=true;if(p===media){video.pause();stopSphere()}if(p===sp&&spCtl)spCtl.pause();if(p===vid)ytCmd('pauseVideo')},
+  minimise:b=>{const p=owner(b);p.userData.minimised=true;p.element.hidden=true;if(p===arcadePanel)setMode('ui');saveLayout();toast('Minimised · restore from Windows')},
+  maximise:b=>maximisePanel(owner(b)),windowClose:b=>{const p=owner(b);p.userData.minimised=false;p.element.hidden=true;if(p===arcadePanel)setMode('ui');if(p.userData.maxPrev)p.userData.viewZoom=p.userData.maxPrev.zoom;p.userData.maxPrev=null;updateMaxLabel(p);saveLayout();if(p===media){video.pause();stopSphere()}if(p===sp&&spCtl)spCtl.pause();if(p===vid)ytCmd('pauseVideo')},
   saveNow:()=>{saveLayout();toast('Workspace saved')},saveDraw:()=>{acts.keepDraw($('#bKeep'));renderHub()},
   drawColor:()=>{const colors=Array.from(document.querySelectorAll('#drawBar .sw'));acts.col(colors[(colors.findIndex(c=>c.dataset.c===penColor)+1)%colors.length]);toast('Brush '+penColor)},
   brush:()=>{brush=brush===3?1:brush+1;refreshDock();renderHub();toast('Brush ×'+brush)}
@@ -1400,14 +1487,17 @@ $('#wurl').parentNode.append(button('typeSearch','Keyboard'));acts.typeSearch=()
 function chunks(items,size){const rows=[];for(let i=0;i<items.length;i+=size)rows.push(items.slice(i,i+size));return rows}
 function describe(p){
   const title=captions(p),lines=[];let movie;
+  const toolbar=q(p,'.pctl'),windowRows=toolbar?chunks(Array.from(toolbar.querySelectorAll('button')),3):[];
   if(p===hub){
     const btns=Array.from(q(hub,'.bar').children);const n=btns.findIndex(b=>['prevPage','homeMenu','closeHub'].includes(b.dataset.act));const body=n<0?btns:btns.slice(0,n),footer=n<0?[]:btns.slice(n);
-    const note=hubTab==='Voice'?voiceState:hubTab==='Alignment'?'Align each target. Neutral optics first.':hubTab==='Controls'?'Choose a reliable selection method.':hubTab==='Home'?selectionMode==='air'?'Point, bend and straighten twice':selectionMode==='pinchDouble'?'Point, pinch and release twice':selectionMode==='dwell'?'Look and hold to select':'Double tap a tile, or aim + confirm':null;
+    const note=hubTab==='Voice'?voiceState:hubTab==='Alignment'?'Align each target. Neutral optics first.':hubTab==='Controls'?'Choose a reliable selection method.':hubTab==='Windows'?'Restore or centre a window':hubTab==='Home'?selectionMode==='pointHold'?'Point and hold to select':selectionMode==='air'?'Point, bend and straighten twice':selectionMode==='pinchDouble'?'Point, pinch and release twice':selectionMode==='dwell'?'Look and hold to select':'Double tap a tile, or aim + confirm':null;
     return {title,lines:note?[note]:[],rows:[...chunks(body,2),...chunks(footer,4)]};
   }
   if(p===dock){
-    if(performance.now()<toastUntil)lines.push(lastToast);
+    if(moveState)lines.push('Move pointer. Hold still to drop.');
+    else if(performance.now()<toastUntil)lines.push(lastToast);
     else if(game)lines.push($('#score').textContent);
+    else if(selectionMode==='pointHold')lines.push(handsLoading?'Loading hand tracking…':!hl?'Hand tracking unavailable or starting':cur.on?'Hand tracked · hold to select':'Show index finger to rear camera');
     else if(isAirMode())lines.push(handsLoading?'Loading hand tracking…':!hl?'Hand tracking unavailable or starting':cur.on?'Hand tracked · click twice':'Show index finger to rear camera');
     else if(stats)lines.push(perfText);
   }
@@ -1416,28 +1506,29 @@ function describe(p){
   if(p===info)lines.push(...Array.from(p.element.querySelectorAll('p'),n=>n.textContent));
   if(p===ps){lines.push(q(ps,'.psSt').textContent);if(castV.srcObject)movie=castV}
   if(p===arcadePanel)lines.push(arcadeStatus);
-  if(p===ps){const actions=remote.controlled?['remoteAddr','remoteText','remoteUp','remoteDown','remoteControls','psUnmute','remoteDisconnect','windowClose']:['psCode','remoteQueued','remoteControls','psUnmute','windowClose'];return {title,lines,rows:chunks(actions.map(a=>q(ps,'[data-act='+a+']')),4),video:movie}}
+  if(p===ps){const actions=remote.controlled?['remoteAddr','remoteText','remoteUp','remoteDown','remoteControls','psUnmute','remoteDisconnect']:['psCode','remoteQueued','remoteControls','psUnmute'];return {title,lines,rows:[...chunks(actions.map(a=>q(ps,'[data-act='+a+']')),4),...windowRows],video:movie,moveButton:q(p,'[data-act=moveWindow]')}}
   if(p===media){if(video.currentSrc)movie=video;else lines.push('Choose a video from this device')}
   if(p===vid || p===web){
-    const actions=p===vid ? ['youtubeSite','psHere','watchPhone','maximise','windowClose']
-      : ['browserSite','psHere','phoneView','windowClose'];
+    const actions=p===vid ? ['youtubeSite','psHere','watchPhone']
+      : ['browserSite','psHere','phoneView'];
     lines.push(p===vid?'Search in remote browser, or cast a computer tab with sound.':browserTools.address.value||'Choose a website or search');
     const buttons=actions.map(a=>q(p,'[data-act="'+a+'"]'));
-    return {title,lines,rows:chunks(buttons,3)};
+    return {title,lines,rows:[...chunks(buttons,3),...windowRows],moveButton:q(p,'[data-act=moveWindow]')};
   }
   if(embedPanels.includes(p))lines.push('View on phone opens the live embedded page.');
   if(p===stocks)lines.push(q(stocks,'.stTitle').textContent);
   if(p===kb){
     lines.push(p.element.dataset.preview||'Type a website, search or link');
     const rows=Array.from(p.element.querySelectorAll('.krow'),r=>Array.from(r.querySelectorAll('button')));
-    rows.push(Array.from(q(p,'.pctl').querySelectorAll('button')));return {title,lines,rows};
+    rows.push(...windowRows);return {title,lines,rows,moveButton:q(p,'[data-act=moveWindow]')};
   }
-  const buttons=Array.from(p.element.querySelectorAll('button[data-act],a[data-act]')).filter(b=>b.dataset.act!=='flat');
-  return {title,lines,rows:chunks(buttons,4),video:movie,canvas:p===arcadePanel?arcadeCanvas:null,image:p===photo?q(photo,'img'):null};
+  const buttons=Array.from(p.element.querySelectorAll('button[data-act],a[data-act]')).filter(b=>b.dataset.act!=='flat'&&!b.closest('.pctl')&&(!toolbar||b.dataset.act!=='windowClose'));
+  return {title,lines,rows:[...chunks(buttons,4),...windowRows],video:movie,canvas:p===arcadePanel?arcadeCanvas:null,image:p===photo?q(photo,'img'):null,moveButton:q(p,'[data-act=moveWindow]')};
 }
 for(const p of panels)p.element.addEventListener('surfacechange',()=>{const surface=headset?.surfaces.find(s=>s.panel===p);if(surface)surface.dirty=true});
 function markDock(){dock.element.dispatchEvent(new Event('surfacechange'))}
 function gaze(dt){
+  if(vr&&moveState){const view=movementFrame(performance.now());if(view)headset.point(view.x,view.y,W,H,view.on,true,view.progress,objects);return}
   const use=!document.querySelector('dialog[open]') && (vr&&(inputMode==='head'||!cur.on)||(!vr&&selectionMode==='dwell'&&!flatO));
   const target=use?pick(W/2,H/2):null;
   if(use&&mode==='arcade'){const h=mediaHit(W/2,H/2);if(h?.panel===arcadePanel)arcade.move(h.x,h.y)}
@@ -1448,11 +1539,11 @@ function gaze(dt){
   airGate.expire(performance.now());if(!airGate.first&&airHighlight)setAirHighlight(null);
   if(tapHighlight&&!tapSelector.pending(tapHighlight)){tapHighlight.classList.remove('armed');tapHighlight=null}
   if(use&&!vr){hx.strokeStyle=target?'#5ee0ff':'#fff';hx.lineWidth=3;hx.beginPath();hx.arc(W/2,H/2,10*settings.cursor,0,Math.PI*2);hx.stroke()}
-  if(vr)headset.point(use?W/2:cur.x,use?H/2:cur.y,W,H,use||cur.on,pinching||!!tapHighlight||!!airHighlight||!!airGate.press,use&&auto?Math.min(1,gazeTime/settings.dwell):dwellT,objects);
+  if(vr)headset.point(use?W/2:cur.x,use?H/2:cur.y,W,H,use||cur.on,pinching||!!tapHighlight||!!airHighlight||!!airGate.press,selectionMode==='pointHold'&&cur.on?pointHold.progress:use&&auto?Math.min(1,gazeTime/settings.dwell):dwellT,objects);
 }
 function confirmTap(target,action){
   if(!target)return;
-  const n=selectionMode==='single'||selectionMode==='dwell'?1:2;
+  const n=['single','dwell','pointHold'].includes(selectionMode)?1:2;
   if(tapSelector.tap(target,performance.now(),n)){
     if(tapHighlight){tapHighlight.classList.remove('armed');tapHighlight=null}action();
   }else if(target instanceof HTMLElement){if(tapHighlight)tapHighlight.classList.remove('armed');tapHighlight=target;target.classList.add('armed');}
@@ -1557,7 +1648,7 @@ function loop(now){
   const source=cam.srcObject?.getVideoTracks()[0];
   if(source)source.enabled=(passthrough&&world==='room'&&!cinema)||(!handsPaused&&inputMode!=='head');
   track(now);const tips=handle(dt);
-  const controller=gamepad();if(controller){const a=!!controller.buttons[0]?.pressed,b=!!controller.buttons[1]?.pressed;if(vr&&mode!=='arcade'&&a&&!padA){const target=pick(W/2,H/2);if(target)run(target);else{const h=mediaHit(W/2,H/2);if(h)mediaAction(h)}}if(vr&&b&&!padB)recoverHome();padA=a;padB=b}else{padA=padB=false}
+  const controller=gamepad();if(controller&&!moveState){const a=!!controller.buttons[0]?.pressed,b=!!controller.buttons[1]?.pressed;if(vr&&mode!=='arcade'&&a&&!padA){const target=pick(W/2,H/2);if(target)run(target);else{const h=mediaHit(W/2,H/2);if(h)mediaAction(h)}}if(vr&&b&&!padB)recoverHome();padA=a;padB=b}else{padA=padB=false}
   if(touchTip)tips.push(touchTip);
   updGame(dt,tips);animObjects(dt,now/1000);environments.update(now/1000);if(mode==='arcade'){const pad=controller;if(pad){arcade.move(THREE.MathUtils.clamp(arcade.target.x+(pad.axes[0]||0)*dt*.65,.04,.96),THREE.MathUtils.clamp(arcade.target.y+(pad.axes[1]||0)*dt*.65,.04,.96));const pressed=!!pad.buttons[0]?.pressed;if(pressed&&!arcade.padDown)arcade.click(arcade.target.x,arcade.target.y);arcade.padDown=pressed}arcade.update(dt);}
   if(world==='space'&&!cinema)drawEnv();
@@ -1603,7 +1694,7 @@ async function openCamera(){
 async function ensureHands(){
   if(hl||handsLoading)return handsLoading;
   toast('Loading hand tracking…');
-  handsLoading=loadHands(toast).then(()=>toast(isAirMode()?'Hands ready. Point, then click twice.':'Hands ready · hold an open palm for Apps'))
+  handsLoading=loadHands(toast).then(()=>toast(selectionMode==='pointHold'?'Hands ready. Point and hold.':isAirMode()?'Hands ready. Point, then click twice.':'Hands ready · hold an open palm for Apps'))
     .catch(()=>toast('Hand tracking unavailable. Use touch or headset gaze.')).finally(()=>handsLoading=null);
   return handsLoading;
 }
@@ -1624,7 +1715,7 @@ async function start(wantVR,skipCamera=false){
   active=true;$('#start').hidden=true;$('#start').style.display='none';
   css.render(scene,camera);updCam();layout();loadYT('aqz-KE-bpKQ');
   if(!restoreLayout()&&wantVR){for(const p of panels)if(p!==hub&&p!==dock)p.element.hidden=true;setWorld(skipCamera?'space':'room');}if(!wantVR){loadWeather();setInterval(()=>{if(!document.hidden)loadWeather()},15*60*1000)}
-  if(wantVR){selectMethod(skipCamera&&['air','pinchDouble','pinch'].includes($('#startSelection').value)?'double':$('#startSelection').value);switchMode(true)}else{inputMode='combined';selectionMode='single';handsPaused=false;}
+  if(wantVR){selectMethod(skipCamera&&['pointHold','air','pinchDouble','pinch'].includes($('#startSelection').value)?'dwell':$('#startSelection').value);switchMode(true)}else{inputMode='combined';selectionMode='single';handsPaused=false;}
   prev=performance.now();raf=requestAnimationFrame(loop);
   if(!skipCamera&&inputMode==='combined')await ensureHands();
 }

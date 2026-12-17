@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>SK Vision XR 4.1</title>
+<title>SK Vision XR 5</title>
 <style>
 /* VOICE: playful tech demo, Quest-like calm glass
    IDEA: a mixed-reality headset home screen living in your room
@@ -206,16 +206,16 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 </div>
 <div id="start">
   <div class="card">
-    <h1>SK <span>Vision XR 4.1</span></h1>
+    <h1>SK <span>Vision XR 5</span></h1>
     <p>Clearer two-eye view, accessible controls and immersive spaces.</p>
 
     <div class="mode-buttons"><button id="go" disabled><i class="phone-icon" aria-hidden="true"></i>Smartphone Mode<small>One full-screen view</small></button><button id="goVR" disabled><i class="visor-icon" aria-hidden="true"></i>VR Headset Mode<small>Comfort optics applied automatically</small></button></div>
     <label for="startSelection" class="control-label">Selection method</label>
-<select id="startSelection"><option value="air">Air double-click (tracked index finger)</option><option value="pinchDouble">Double pinch (tracked hand)</option><option value="double">Screen double-tap</option><option value="dwell">Head gaze (hands-free)</option><option value="single">Single-tap</option><option value="pinch">Classic pinch</option></select>
+<select id="startSelection"><option value="pointHold">Point and hold (recommended)</option><option value="air">Air double-click (tracked index finger)</option><option value="pinchDouble">Double pinch (tracked hand)</option><option value="double">Screen double-tap</option><option value="dwell">Head gaze (hands-free)</option><option value="single">Single-tap</option><option value="pinch">Classic pinch</option></select>
 <div class="launch-tools"><button id="prepare" disabled>Calibrate headset</button>
     <button id="startAuto">Auto setup</button>
     <button id="jarvisStart" disabled>Enable Jarvis</button></div>
-    <details class="use-help"><summary>How to control the headset</summary><p>Point your index finger at a tile, bend and straighten it twice to select without touching the display. Keep your hand in the rear camera view. Choose Double pinch to pinch and release twice, or Screen double-tap to touch the display. Select Head gaze if you need completely hands-free controls. Home, Close, Clear, Centre, Auto and Mic stay available at the bottom of both views. Enable Jarvis with a physical tap. To watch a computer tab in both lenses, open the <a href="cast.html" target="_blank" rel="noopener">cast page</a> on your computer.</p></details>
+    <details class="use-help"><summary>How to control the headset</summary><p>Point your index finger at a tile and hold until the progress ring completes. To move a window, hold Move, point at its new position and hold still to place it. Use Larger, Smaller or Maximise for resizing. Keep your hand visible to the rear camera. Select Head gaze if you need completely hands-free controls. Home, Close, Clear, Centre, Auto and Mic stay available at the bottom of both views. Enable Jarvis with a physical tap. To watch a computer tab in both lenses, open the <a href="cast.html" target="_blank" rel="noopener">cast page</a> on your computer.</p></details>
     <p class="seated">Use the headset seated, with your phone sideways and the rear camera clear. Walking, driving and navigating obstacles are unsafe.</p>
     <p id="jarvisState" role="status"></p>
     <button id="withoutCam">Phone without camera</button><button id="withoutCamVR">VR without camera</button>
@@ -242,7 +242,7 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 <input type="file" id="localFile" accept="video/*">
 <script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import('./app.js?v=4.1.0').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
+import('./app.js?v=5.0.0').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
 </script>
 </body>
 </html>
