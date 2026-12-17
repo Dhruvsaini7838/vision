@@ -20,7 +20,36 @@ const profile=await mkdtemp(path.join(tmpdir(),'skv-smoke-'));
 const chrome=process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'/usr/bin/chromium');
 const hook=`
 window.probe={
- get active(){return active},get vr(){return vr},get world(){return world},get mode(){return mode},get immersiveId(){return immersiveGame.id},get immersiveScore(){return immersiveGame.score},get immersiveRoot(){return !!immersiveGame.root},
+ testHold(){
+  inputMode='combined';selectionMode='pointHold';gameReady=0;
+  const goal=immersiveGame.hoop;immersiveGame.root.updateMatrixWorld();
+  const pos=goal.getWorldPosition(new THREE.Vector3()).project(camera);
+  const tx=(1+pos.x)*W/2,ty=(1-pos.y)*H/2;
+  const aim=(x,y,n)=>{for(let i=0;i<n;i++){window.probe.handAt(x,y);gameFrame(.045,null,performance.now())}};
+  aim(tx,ty,22);const first=!!immersiveGame.shot;
+  aim(tx,ty,49);const after=immersiveGame.score,held=!!immersiveGame.shot;
+  aim(W*.86,H*.6,8);aim(tx,ty,24);
+  const again=!!immersiveGame.shot;
+  window.probe.loseHand();selectMethod('double');return {first,after,held,again};
+ },
+ tilt(){camera.rotation.set(-.55,.48,0,'YXZ');camera.updateMatrixWorld()},
+ get pitch(){return fwd().y},
+ get aligned(){return environments.roots.get(world)?.rotation.y},
+ testWheel(){
+   selectMethod('pointHold');gameRelease=0;let t=performance.now();
+   const sample=angle=>{
+     res={landmarks:angle===null?[]:[-1,1].map(k=>Array.from({length:21},()=>({x:.5+k*.16,y:.5+k*angle})))};
+     t+=50;lastGood=t;wheelTracking(t);gameFrame(.05,null,t);
+   };
+   for(let i=0;i<10;i++)sample(0);
+   for(let i=0;i<12;i++)sample(.16);
+   const right=immersiveGame.steer,locked=wheel.locked;
+   for(let i=0;i<12;i++)sample(-.16);
+   const left=immersiveGame.steer;t+=450;sample(null);
+   const paused=immersiveGame.paused;selectMethod('double');acts.immersivePause();
+   return {right,left,paused,locked};
+ },
+ get active(){return active},get resident(){return environments.photo},get gameInput(){return {pointer:!!gameTouch,aim:immersiveGame.aim,steer:immersiveGame.steer,shot:!!immersiveGame.shot,hidden:dock.element.hidden}},get screen(){return [W,H]},get vr(){return vr},get world(){return world},get mode(){return mode},get immersiveId(){return immersiveGame.id},get immersiveScore(){return immersiveGame.score},get immersiveRoot(){return !!immersiveGame.root},
  get title(){return titles.get(lastWindow)},get id(){return arcade.id},get score(){return arcade.score},
  get frame(){return prev},get cameraActive(){return !!cam.srcObject?.active},get fps(){return fps},get code(){return $('#castCode').value},
  get keyboard(){return !kb.element.hidden},get address(){return remoteAddr.value},get queued(){return queuedURL},
@@ -64,9 +93,10 @@ const server=createServer(async(req,res)=>{
   try{
     const name=new URL(req.url,'http://localhost').pathname.replace(/^\/sk-vision\//,'/').slice(1)||'index.html';
     if(!/^[\w./-]+$/.test(name)||name.includes('..')){res.writeHead(404).end();return}
+    if(name.endsWith('.jpg')){res.setHeader('Content-Type','image/jpeg');res.end(await readFile(path.join(root,name)));return}
     let body=await readFile(path.join(root,name),'utf8');
     if(name==='app.js')body=body.trimEnd().slice(0,-1)+hook+'\n}';
-    res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript':'text/html');res.end(body);
+    res.setHeader('Content-Type',name.endsWith('.js')?'text/javascript':name.endsWith('.css')?'text/css':'text/html');res.end(body);
   }catch(e){res.writeHead(500).end(e.message)}
 });
 await new Promise(ok=>server.listen(0,'127.0.0.1',ok));
@@ -96,6 +126,9 @@ const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
 async function until(expr,timeout=30000){
   const end=Date.now()+timeout;do{if(await js(expr))return;await sleep(150)}while(Date.now()<end);
   throw Error('Timed out waiting for '+expr+' | '+await js("document.querySelector('#st')?.textContent")+' | '+JSON.stringify(await js('window.probe?.timing'))+' | '+errors.join('\n'));
+}
+async function pointer(type,x,y){
+ await send('Input.dispatchMouseEvent',{type,x,y,button:'left',buttons:type==='mouseReleased'?0:1,clickCount:1});
 }
 async function tap(act,eye,count=2,checkFirst=false){
   const xy=await js('probe.coords('+JSON.stringify(act)+','+eye+')');assert.ok(xy,'visible '+act);
@@ -178,6 +211,16 @@ try{
   assert.equal(await js('probe.moving'),true);const lostSaved=await js('probe.windowState');
   await js("for(let i=0;i<6;i++)probe.handAt(window.moveTarget[0]-40,window.moveTarget[1]+10);probe.loseDuringMove()");
   assert.equal(await js('probe.moving'),false);assert.ok(Math.hypot(...(await js('probe.windowState')).pos.map((v,i)=>v-lostSaved.pos[i]))<1e-6);
+  await js("probe.loseHand();probe.chooseMethod('double')");
+  for(const eye of [0,1]){
+    const [x,y]=await js("probe.coords('moveWindow',"+eye+")"),dx=eye?48:-48;
+    const original=await js('probe.windowState.pos');
+    await pointer('mousePressed',x,y);await pointer('mouseMoved',x+dx,y+8);await pointer('mouseReleased',x+dx,y+8);
+    const delta=Math.hypot(...(await js('probe.windowState.pos')).map((v,i)=>v-original[i]));
+    assert.ok(delta>30,'direct drag did not move window in eye '+eye+' '+[x,y,delta]);
+    assert.equal(await js('probe.moving'),false);
+  }
+  console.log('PASS: direct grip drag and release through both calibrated eye views');
   console.log('PASS: tracked point-and-hold with progress and anti-repeat, drag/drop, size changes, minimise/restore, cancel move');
   await js("probe.invoke('clearScene');probe.chooseMethod('double');probe.invoke('fullMenu')");
 
@@ -192,23 +235,58 @@ try{
   console.log('PASS: first tap arms, second selects, object close/clear, mocked Jarvis calibration');
   console.log('PASS: calibrated headset startup without camera and mocked voice permission');
   await js("probe.invoke('fullMenu')");await tap('webHere',1);
+  await until('probe.keyboard && probe.vr');
+  await js("window.stepFrame()");
+  const searchXY=await js("probe.coords('kGo',0)"),screen=await js('probe.screen');
+  assert.ok(searchXY[1]<screen[1]-36&&searchXY[1]>0,'Search visible above recovery strip');
+  await tap('kClose',0);await until('!probe.keyboard');
+  await js("probe.invoke('fullMenu')");await tap('ytHere',1);await until('probe.keyboard');
+  await js("window.stepFrame()");await tap('kClose',1);
+  await js("probe.invoke('browserHub')");
+  console.log('PASS: reachable keyboard and direct controls in both eye views');
   await until("probe.hub.startsWith('Browser') && probe.vr");await tap('remoteAddr',1);await until('probe.keyboard && probe.vr');
   assert.equal(await js("document.querySelector('#destination').open"),false);
   await js("probe.enterURL('bbc.co.uk')");assert.equal(await js('probe.queued'),'https://bbc.co.uk/');
   assert.equal(await js('probe.vr'),true);await js("probe.mockRemote();probe.invoke('remoteQueued')");assert.deepEqual(await js('probe.lastRemote'),{type:'navigate',url:'https://bbc.co.uk/'});
   await js("probe.invoke('remoteDown')");assert.deepEqual(await js('probe.lastRemote'),{type:'scroll',dy:520});
   console.log('PASS: real right-eye double tap opens VR keyboard; URL retained, paired navigation and scroll messages');
-  for(const id of ['cinema','station','mountain','underwater','city','beach','aurora','zen','moon']){await js("probe.selectEnv('"+id+"')");await until("probe.world==='"+id+"'");const px=await js('probe.pixels()');assert.ok(px.left>10000&&px.right>10000,JSON.stringify(px));assert.equal(px.diff,0,JSON.stringify(px))}
-  console.log('PASS: nine environments render matching nonempty eye buffers');
+  await js("probe.tilt();probe.selectEnv('mountain')");
+  assert.ok(Math.abs(await js('probe.pitch'))<.001);
+  assert.ok(Math.abs((await js('probe.aligned'))-.48)<.001);
+  await js("probe.tilt();document.querySelector('[data-rescue=reset]').click()");
+  assert.ok(Math.abs(await js('probe.pitch'))<.001);
+  for(const id of ['cinema','station','mountain','underwater','city','beach','aurora','zen','moon','lake','summit']){await js("probe.selectEnv('"+id+"')");await until("probe.world==='"+id+"'");if(!['station','moon','underwater'].includes(id))await until("probe.resident==='"+id+"'");const px=await js('probe.pixels()');assert.ok(px.left>10000&&px.right>10000,JSON.stringify(px));assert.equal(px.diff,0,JSON.stringify(px))}
+  console.log('PASS: eleven environments including eight loaded photos render matching nonempty eye buffers');
   for(const id of ['hoop','orbit','race','bowling','drums','hockey']){await js("probe.selectGame('"+id+"')");await until("probe.id==='"+id+"' && probe.mode==='arcade'");const xy=await js('probe.clickMedia()');assert.ok(xy.every(Number.isFinite));await js('probe.setGame(.5,.27);probe.tickGame(20)');if(id==='hoop')assert.equal(await js('probe.score'),3);if(id==='drums')assert.ok(await js('probe.score')>=1)}
   console.log('PASS: six loaded arcade games with rendered interactive canvas; hoop/drum scoring');
   await js("probe.selectGame('drums')");const xy=await js('probe.clickMedia()');await send('Input.dispatchMouseEvent',{type:'mousePressed',x:xy[0],y:xy[1],button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:xy[0],y:xy[1],button:'left',clickCount:1});assert.ok(await js('probe.score')>=1);console.log('PASS: actual headset canvas tap scores in Drums');
   await js("probe.invoke('arcadeExit')");
   for(const id of ['neon','orbital','ocean','rhythm','bowling3d','hoop3d','hockey3d','mystery']){
-    await js("probe.invoke('immersiveStart',{id:'"+id+"'})");
+    await js("probe.tilt();probe.invoke('immersiveStart',{id:'"+id+"'})");
+    assert.ok(Math.abs(await js('probe.pitch'))<.001,'level on launch '+id);
     assert.equal(await js('probe.immersiveId'),id);assert.equal(await js('probe.mode'),'immersiveGame');
     await js('for(let i=0;i<3;i++)window.stepFrame()');
     const px=await js('probe.pixels()');assert.ok(px.left>10000&&px.right>10000,JSON.stringify(px));
+    assert.ok((await js('probe.gameInput')).hidden,'dock hidden');
+    const [w,h]=await js('probe.screen');
+    if(id==='neon'){
+      const sample=await js('probe.testWheel()');
+      assert.ok(sample.locked&&sample.right>.8&&sample.left<-.8&&sample.paused,JSON.stringify(sample));
+      console.log('PASS: level launch after tilt, two-palm steering lock, left, right and pause on loss');
+      await pointer('mousePressed',w*.25,h*.55);await js('window.stepFrame()');
+      let input=await js('probe.gameInput');assert.ok(input.pointer&&input.aim<-.35,JSON.stringify(input));
+      await pointer('mouseMoved',w*.78,h*.55);await js('window.stepFrame();window.stepFrame()');
+      input=await js('probe.gameInput');assert.ok(input.aim>.35,JSON.stringify(input));
+      await pointer('mouseReleased',w*.78,h*.55);assert.equal((await js('probe.gameInput')).pointer,false);
+    }
+    if(id==='hoop3d'){
+      assert.deepEqual(await js("probe.testHold()"),{first:true,after:3,held:false,again:true});
+      console.log('PASS: tracked hoop shot, no repeated shot on hold, intentional release and new shot');
+    }
+    if(id==='bowling3d'){
+      await pointer('mousePressed',w*1.5,h*.61);assert.equal((await js('probe.gameInput')).shot,false);
+      await pointer('mouseReleased',w*1.5,h*.61);assert.equal((await js('probe.gameInput')).shot,true);
+    }
     await js("probe.invoke('immersiveAction');probe.invoke('immersiveExit')");assert.equal(await js('probe.immersiveRoot'),false);
   }
   console.log('PASS: eight immersive games launch, render in both eyes, accept action and cleanly exit');

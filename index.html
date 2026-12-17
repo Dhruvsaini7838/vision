@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>SK Vision XR 6</title>
+<title>SK Vision XR 6.4</title>
 <style>
 /* VOICE: playful tech demo, Quest-like calm glass
    IDEA: a mixed-reality headset home screen living in your room
@@ -13,7 +13,7 @@
    LAYOUT: full-bleed camera, 3D panels, small HUD chip + menu sheet + tool bars */
 :root{--acc:#5ee0ff;--glass:rgba(18,20,28,.78);--ink:#f4f7ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
+html,body{margin:0;height:100%;background:#000;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,Arial,"DejaVu Sans",sans-serif;overflow:hidden;overscroll-behavior:none}
 #cam,#env,#gl,#fx,#hands{position:fixed;inset:0;width:100%;height:100%}
 #cam{object-fit:cover;transition:opacity .5s}
 #env{display:none}
@@ -102,7 +102,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 #st{margin-top:14px;font-size:15px;color:#9fe9ff;min-height:22px}
 #start{overflow:auto;place-items:safe center}#start .card{width:min(100%,460px)}
 #start .mode-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:18px 0 10px}
-#start button{font:600 16px system-ui}#go{width:auto}#goVR{background:#263e50}
+#start button{font:600 16px Arial,"DejaVu Sans",sans-serif}#go{width:auto}#goVR{background:#263e50}
 #calibration,#voiceSetup{background:#101a27;color:var(--ink);border:1px solid #466378;border-radius:18px;width:min(700px,95vw);max-height:92dvh}
 #calibration::backdrop,#voiceSetup::backdrop{background:#030710ec}#calibration canvas{width:100%;max-height:32vh;object-fit:contain;background:#000}
 #calibration h2{margin:0 0 8px}#calibration footer{position:sticky;bottom:0;padding:8px;background:#101a27;display:flex;gap:8px}
@@ -114,7 +114,7 @@ body.headset #hud,body.headset #fx,body.headset #hands,body.headset #env{display
 body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch-action:none}
 #orientation{display:none}body.headset #orientation{position:fixed;bottom:5px;left:5px;z-index:7;color:white;background:#101a27}
 @media(orientation:portrait){body.headset #orientation{display:block}}
-#vrPanel input,.webp input,.kbp input{background:#0e1521;color:white;font:22px system-ui;padding:10px;width:100%;border:1px solid #526074;border-radius:10px}
+#vrPanel input,.webp input,.kbp input{background:#0e1521;color:white;font:22px Arial,"DejaVu Sans",sans-serif;padding:10px;width:100%;border:1px solid #526074;border-radius:10px}
 #localFile{display:none}.vrOnly{display:none}body.headset .vrOnly{display:block}
 .panel .pctl{gap:5px}.pctl button{width:64px;min-height:64px;font-size:26px}
 #st{white-space:pre-line}.key{min-width:0;flex:1}.key.wide{min-width:100px}
@@ -140,7 +140,7 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 #rescue{position:fixed;left:0;right:0;bottom:max(5px,env(safe-area-inset-bottom));z-index:8;display:flex;pointer-events:none}
 #rescue[hidden]{display:none!important}
 .rescue-eye{width:50%;display:flex;justify-content:center;gap:3px;padding:0 5px;pointer-events:none}
-.rescue-eye button{pointer-events:auto;touch-action:manipulation;min-width:0;min-height:32px;padding:7px 6px;font:700 clamp(10px,1.7vw,13px)/1 system-ui;border:1px solid #73b7cc;border-radius:10px;background:#142d3d;color:#effaff;box-shadow:0 1px 7px #0009}
+.rescue-eye button{pointer-events:auto;touch-action:manipulation;min-width:0;min-height:32px;padding:7px 6px;font:700 clamp(10px,1.7vw,13px)/1 Arial, "DejaVu Sans", sans-serif;border:1px solid #73b7cc;border-radius:10px;background:#142d3d;color:#effaff;box-shadow:0 1px 7px #0009}
 .rescue-eye button[data-rescue="clear"]{background:#50303a;border-color:#a56a79}
 .control-label{display:block;font-size:13px;color:#a6bbc8;margin:8px 0 5px;font-weight:600}
 #startSelection{width:100%;background:#142637;border:1px solid #5a8197;border-radius:12px;color:#eaf7fc;padding:10px 12px;font-size:16px}
@@ -149,8 +149,10 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 .panel.settings .bar button{background:#214157;border:1px solid #53798d;border-radius:12px;padding:14px;font-size:23px;min-height:58px;color:#fff;font-weight:700}
 .panel.settings .bar button:hover,.panel.settings .bar button.hover{background:#247687}
 
+.krow[hidden]{display:none!important}
 </style>
 <script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
+<link rel="stylesheet" href="./cinema.css?v=6.4.0">
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
@@ -206,11 +208,15 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 </div>
 <div id="start">
   <div class="card">
-    <h1>SK <span>Vision XR 6</span></h1>
+    <h1>SK <span>Vision XR 6.4</span></h1>
     <p>Immersive 3D games, cinema, realistic-inspired worlds and Jarvis commands.</p>
 
     <div class="mode-buttons"><button id="go" disabled><i class="phone-icon" aria-hidden="true"></i>Smartphone Mode<small>One full-screen view</small></button><button id="goVR" disabled><i class="visor-icon" aria-hidden="true"></i>VR Headset Mode<small>Comfort optics applied automatically</small></button></div>
-    <label for="startSelection" class="control-label">Selection method</label>
+    <a href="./cinema.html" style="display:block;background:#79f0dc;color:#041725;padding:12px;margin:10px 0;border-radius:14px;font-weight:700;text-align:center;text-decoration:none">Phone Cinema · No camera needed</a>
+    <a href="./setup.html" style="display:block;text-align:center;color:#90efdf;padding:8px">Search setup · YouTube title search</a>
+    <label for="browseMode" class="control-label">Browser and YouTube</label>
+    <select id="browseMode" style="background:#193047;color:white;padding:9px;border-radius:9px;width:100%;font-size:15px"><option value="vr">Stay in VR when supported</option><option value="original">Open original site on phone (leaves VR)</option></select>
+    <label for="startSelection"  class="control-label">Selection method</label>
 <select id="startSelection"><option value="pointHold">Point and hold (recommended)</option><option value="air">Air double-click (tracked index finger)</option><option value="pinchDouble">Double pinch (tracked hand)</option><option value="double">Screen double-tap</option><option value="dwell">Head gaze (hands-free)</option><option value="single">Single-tap</option><option value="pinch">Classic pinch</option></select>
 <div class="launch-tools"><button id="prepare" disabled>Calibrate headset</button>
     <button id="startAuto">Auto setup</button>
@@ -244,7 +250,7 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 <script src="./vendor/peerjs.min.js"></script>
 <script type="module">
 if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
-import('./app.js?v=6.0.0').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
+import('./app.js?v=6.4.0').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
 </script>
 </body>
 </html>

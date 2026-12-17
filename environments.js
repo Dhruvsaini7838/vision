@@ -1,16 +1,17 @@
+import {scenery,detailWorlds} from './scenery.js?v=6.4.0';
 // Original, procedural 3D scenery. No external textures or model downloads required.
 export const ENVIRONMENTS=[
  ['room','Camera passthrough'],['space','Starfield'],['cinema','Grand cinema'],['station','Space observatory'],
- ['mountain','Mountain lodge'],['underwater','Underwater retreat'],['city','Cyber city penthouse'],
- ['beach','Tropical paradise'],['aurora','Northern lights'],['zen','Zen garden'],['moon','Moon base'],['panorama','Personal 360° photo']
+ ['mountain','Alpine meadow'],['underwater','Underwater retreat'],['city','Shanghai skyline'],
+ ['beach','Salt Rock Beach'],['aurora','Northern lights'],['zen','Garden pond'],['moon','Moon base'],['lake','Shudu Lake'],['summit','Table Mountain'],['panorama','Personal 360° photo']
 ];
 export function createEnvironments(T,scene){
- const roots=new Map(),anim=[];let selected='room',seed=127,panorama=null,quality='auto';
+ const earths=[],roots=new Map(),anim=[];let selected='room',seed=127,panorama=null,quality='auto';
  const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  const rr=(a,b)=>a+(b-a)*rand();
  const mats=new Map(),geos=new Map();
  const mat=(c,metal=0,rough=.8)=>{const key=[c,metal,rough].join();if(!mats.has(key))mats.set(key,new T.MeshStandardMaterial({color:c,metalness:metal,roughness:rough}));return mats.get(key)};
- const lightmat=c=>new T.MeshBasicMaterial({color:c});
+ const lightmat=c=>{if(!mats.has(c))mats.set(c,new T.MeshBasicMaterial({color:c}));return mats.get(c)};
  const geo=(kind,...args)=>{const key=[kind,...args].join();if(!geos.has(key))geos.set(key,new T[kind](...args));return geos.get(key)};
  const mesh=(g,geometry,material,x=0,y=0,z=0)=>{const o=new T.Mesh(geometry,material);o.position.set(x,y,z);g.add(o);return o};
  const box=(g,w,h,d,x,y,z,c,metal=0)=>mesh(g,geo('BoxGeometry',w,h,d),mat(c,metal),x,y,z);
@@ -18,7 +19,7 @@ export function createEnvironments(T,scene){
  const ball=(g,r,x,y,z,c)=>mesh(g,geo('SphereGeometry',r,24,16),mat(c),x,y,z);
  const cyl=(g,rt,rb,h,x,y,z,c,n=12)=>mesh(g,geo('CylinderGeometry',rt,rb,h,n),mat(c),x,y,z);
  function sky(g,top,horizon,bottom){
-  const sm=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color(top)},horizon:{value:new T.Color(horizon)},bottom:{value:new T.Color(bottom)}},vertexShader:'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 v; uniform vec3 top,horizon,bottom; void main(){float y=normalize(v).y; vec3 col=mix(horizon,top,smoothstep(0.,.7,y));col=mix(col,bottom,smoothstep(0.,.35,-y));gl_FragColor=vec4(col,1.);}'});
+  const sm=new T.ShaderMaterial({side:T.BackSide,depthWrite:false,uniforms:{top:{value:new T.Color(top)},horizon:{value:new T.Color(horizon)},bottom:{value:new T.Color(bottom)}},vertexShader:'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'varying vec3 v; uniform vec3 top,horizon,bottom; void main(){float y=normalize(v).y; vec3 col=mix(horizon,top,smoothstep(0.,.7,y));col=mix(col,bottom,smoothstep(0.,.35,-y));gl_FragColor=vec4(col,1.);\n#include <colorspace_fragment>\n}'});
   mesh(g,geo('SphereGeometry',17000,40,24),sm);
  }
  function root(id,top,horizon,bottom){
@@ -39,7 +40,7 @@ export function createEnvironments(T,scene){
   const c=document.createElement('canvas');c.width=1024;c.height=512;const a=c.getContext('2d');a.fillStyle=earth?'#174a86':'#a09b96';a.fillRect(0,0,1024,512);
   for(let j=0;j<1200;j++){const x=rr(0,1024),y=rr(0,512),v=Math.sin(x*.013)+Math.cos(y*.023)+Math.sin(x*.009-y*.012);a.fillStyle=earth?(v>.55?'rgba(95,143,80,.25)':'rgba(12,65,116,.15)'):'rgba(55,48,44,.13)';a.beginPath();a.ellipse(x,y,rr(9,65),rr(3,22),rr(-1,1),0,7);a.fill()}
   if(earth)for(let j=0;j<220;j++){a.fillStyle='rgba(255,255,255,.10)';a.beginPath();a.ellipse(rr(0,1024),rr(0,512),rr(18,90),rr(2,8),rr(-.5,.5),0,7);a.fill()}
-  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;const p=mesh(g,geo('SphereGeometry',r,48,32),new T.MeshStandardMaterial({map:t,roughness:1}),x,y,z);anim.push([g,dt=>p.rotation.y=dt*.02]);return p
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;const p=mesh(g,geo('SphereGeometry',r,48,32),new T.MeshStandardMaterial({map:t,roughness:1}),x,y,z);earths.push(p);anim.push([g,dt=>p.rotation.y=dt*.012+.4]);return p
  }
  function terrain(g,{radius=13500,color=0x909999,snow=false,height=2200,y=-1450,flat=2050}={}){
   const p=new T.PlaneGeometry(radius*2,radius*2,72,72);p.rotateX(-Math.PI/2);const pos=p.attributes.position,colors=[];const base=new T.Color(color);
@@ -64,7 +65,7 @@ export function createEnvironments(T,scene){
  box(theater,14500,7400,120,0,2200,-7000,0x171825);box(theater,8200,4700,120,0,850,-6940,0x252a35);box(theater,7660,4200,25,0,850,-6860,0x090d16);
  for(const side of [-1,1]){box(theater,130,6500,16000,side*7000,1750,0,0x251b2c);for(let i=0;i<9;i++){box(theater,220,4700,520,side*6800,1000,-6000+i*1400,0x382539);lamp(theater,60,750,100,side*6610,900,-6000+i*1400,0xeaa84d)}}
  for(let r=0;r<4;r++)for(let i=-4;i<=4;i++){const x=i*1030,z=1800+r*1130;box(theater,820,510,780,x,-1000+r*70,z,0x542b40);box(theater,760,800,220,x,-660+r*70,z+350,0x6b3450);for(const d of [-1,1])box(theater,115,220,770,x+d*442,-710+r*70,z,0x201922)}
- const st=root('station',0x010611,0x020713,0x070b15);stars(st);planet(st,4200,-3300,1200,-12400);floor(st,7600,11500,-1370,stone);
+ const st=root('station',0x010611,0x020713,0x070b15);stars(st);planet(st,4570,-1480,670,-11800);floor(st,7600,11500,-1370,stone);
  for(let z=-5200;z<=4700;z+=2400){for(const side of [-1,1]){box(st,250,3300,230,side*3600,250,z,0x87989f,.45);lamp(st,60,1600,90,side*3440,450,z,0x47d7fc)}box(st,7400,210,240,0,1950,z,0x76848e,.35)}
  for(const s of [-1,1]){box(st,200,420,11400,s*3600,-1160,0,0x4e6774,.6);lamp(st,60,35,11400,s*3480,-910,0,0x44dcfd)}
  const mountain=root('mountain',0x487da0,0xcfc5b4,0x838a93);terrain(mountain,{color:0x64747a,snow:true,height:3800});trees(mountain,85);lodge(mountain);
@@ -74,10 +75,13 @@ export function createEnvironments(T,scene){
  floor(ocean,4600,3600,-1270,stone);for(const x of [-2100,2100])lamp(ocean,40,45,3600,x,-1190,0,0x39d5d9);
  const city=root('city',0x090b2a,0x49345a,0x121223);stars(city,300);floor(city,5000,5000,-1400,stone);for(let i=0;i<56;i++){const a=rr(0,6.28),r=rr(3600,12600),x=Math.cos(a)*r,z=Math.sin(a)*r,w=rr(450,1150),h=rr(1800,6200);box(city,w,h,w,x,-4000+h/2,z,[0x18283e,0x25334c,0x222239][i%3],.25);for(let j=0;j<6;j++){lamp(city,w*.7,44,20,x,-3900+h*(j+1)/7,z+w/2+12,[0x4dd5ff,0xfd73b0,0xffcb83][i%3]);lamp(city,20,44,w*.7,x+w/2+12,-3900+h*(j+1)/7,z,0x59a5ce)}}
  box(city,4800,160,4800,0,1680,0,0x253446);for(const x of [-2350,2350]){box(city,100,3000,100,x,160,-2300,0x2a4655);lamp(city,35,25,4600,x,-1160,0,0x7ce7fb)}lodge(city);
- const aurora=root('aurora',0x030b20,0x183149,0x46566b);stars(aurora,1600);terrain(aurora,{color:0x798b9f,snow:true,height:2300});trees(aurora,50);for(let i=0;i<4;i++){const geo=new T.PlaneGeometry(16500,2400,48,1);const p=geo.attributes.position;for(let k=0;k<p.count;k++){const x=p.getX(k);p.setZ(k,Math.sin(x*.001+i)*1100);p.setY(k,p.getY(k)+Math.cos(x*.0007+i)*350)}geo.computeVertexNormals();const a=mesh(aurora,geo,new T.ShaderMaterial({side:T.DoubleSide,transparent:true,depthWrite:false,uniforms:{time:{value:0},color:{value:new T.Color(i%2?0x50d8ed:0x46ff9c)}},vertexShader:'varying vec2 v; uniform float time; void main(){v=uv;vec3 p=position;p.z+=sin(uv.x*20.0+time)*200.;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);}',fragmentShader:'varying vec2 v; uniform vec3 color; void main(){float a=sin(v.y*3.14159)*(.12+.18*sin(v.x*55.));gl_FragColor=vec4(color,max(0.,a));}'}),0,3300+i*240,-7300-i*950);anim.push([aurora,t=>a.material.uniforms.time.value=t*.2])}lodge(aurora);
+ const aurora=root('aurora',0x030b20,0x183149,0x46566b);stars(aurora,1600);terrain(aurora,{color:0x798b9f,snow:true,height:2300});trees(aurora,50);lodge(aurora);
  const zen=root('zen',0x558ea7,0xeac69d,0x718175);terrain(zen,{color:0x5b7950,height:740});floor(zen,4800,3300,-1300,stone);for(let i=0;i<23;i++){const a=rr(0,6.28),r=rr(3300,7900),x=Math.cos(a)*r,z=Math.sin(a)*r;const trunk=cyl(zen,25,45,rr(1000,2300),x,-300,z,0x486139);for(let j=0;j<3;j++)ball(zen,rr(180,380),x+rr(-150,150),500+j*270,z,[0x5a803f,0xaac078,0x6b854a][j])}
  for(const x of [-1300,1300])box(zen,160,2500,160,x,0,-3700,0x853b2c);box(zen,3150,160,310,0,1210,-3700,0x873e2b);box(zen,3550,190,450,0,1600,-3700,0x362b28);const pond=mesh(zen,geo('CircleGeometry',1650,50),new T.MeshStandardMaterial({color:0x276c76,metalness:.55,roughness:.2}),0,-1290,-3200);pond.rotation.x=-Math.PI/2;
- const moon=root('moon',0x020309,0x080b13,0x13191f);stars(moon,1400);terrain(moon,{color:0x8a8884,height:950});planet(moon,3100,2800,3600,-12500);floor(moon,6500,5500,-1290,stone);for(const x of [-2600,2600]){box(moon,350,2700,500,x,0,-2350,0x95a4ad,.5);lamp(moon,70,1100,90,x,220,-2070,0x87ebff)}box(moon,5800,220,5100,0,1400,0,0x75838d);for(let i=0;i<15;i++){let a=rr(0,6.28),r=rr(3000,9000);ball(moon,rr(90,300),Math.cos(a)*r,-1350,Math.sin(a)*r,0x747370).scale.y=.5}
+ const moon=root('moon',0x020309,0x080b13,0x13191f);stars(moon,1400);terrain(moon,{color:0x8a8884,height:950});planet(moon,2940,1800,1850,-12100);floor(moon,6500,5500,-1290,stone);for(const x of [-2600,2600]){box(moon,350,2700,500,x,0,-2350,0x95a4ad,.5);lamp(moon,70,1100,90,x,220,-2070,0x87ebff)}box(moon,5800,220,5100,0,1400,0,0x75838d);for(let i=0;i<15;i++){let a=rr(0,6.28),r=rr(3000,9000);ball(moon,rr(90,300),Math.cos(a)*r,-1350,Math.sin(a)*r,0x747370).scale.y=.5}
+ for(const id of ['lake','summit']){
+   const walk=root(id,0x4177a0,0xc7ded8,0x496859);terrain(walk,{color:0x718080,height:1450});
+ }
  const pg=root('panorama',0x070b13,0x132536,0x030509);
  // Batch static boxes with identical materials into instanced meshes to reduce mobile draw calls.
  for(const g of roots.values()){
@@ -85,5 +89,15 @@ export function createEnvironments(T,scene){
   for(const [m,list] of groups){if(list.length<3)continue;const im=new T.InstancedMesh(geo('BoxGeometry',1,1,1),m,list.length);const d=new T.Object3D();for(const [i,o] of list.entries()){const p=o.geometry.parameters;d.position.copy(o.position);d.quaternion.copy(o.quaternion);d.scale.set(p.width*o.scale.x,p.height*o.scale.y,p.depth*o.scale.z);d.updateMatrix();im.setMatrixAt(i,d.matrix);g.remove(o)}g.add(im)}
  }
 
- return {set(id){selected=id;for(const [key,g] of roots)g.visible=key===id},setQuality(q){quality=q},setPanorama(image){if(!image)return;if(panorama){pg.remove(panorama);panorama.material.map.dispose();panorama.material.dispose()}const tex=new T.Texture(image);tex.colorSpace=T.SRGBColorSpace;tex.needsUpdate=true;panorama=mesh(pg,geo('SphereGeometry',16500,64,40),new T.MeshBasicMaterial({map:tex,side:T.BackSide,depthWrite:false}));panorama.scale.x=-1},update(t){for(const [g,fn] of anim)if(g.visible&&(quality!=='performance'||Math.floor(t*15)%2===0))fn(t)},hasPanorama(){return !!panorama},roots};
+ const sceneryController=scenery(T,roots,earths);
+ detailWorlds(T,roots,earths,anim);
+ let lastUpdate=-Infinity;
+ return {set(id,playing=false){
+   selected=id;for(const [key,g] of roots)g.visible=key===id;
+   sceneryController.set(id,playing);
+ },get photo(){return sceneryController.resident},setQuality(q){quality=q;sceneryController.setQuality(q)},setPanorama(image){if(!image)return;if(panorama){pg.remove(panorama);panorama.material.map.dispose();panorama.material.dispose()}const tex=new T.Texture(image);tex.colorSpace=T.SRGBColorSpace;tex.needsUpdate=true;panorama=mesh(pg,geo('SphereGeometry',16500,64,40),new T.MeshBasicMaterial({map:tex,side:T.BackSide,depthWrite:false}));panorama.scale.x=-1},update(t){
+   if(quality==='performance'&&t>=lastUpdate&&t-lastUpdate<1/24)return;
+   lastUpdate=t;
+   for(const [g,fn] of anim)if(g.visible)fn(t);
+ },hasPanorama(){return !!panorama},roots};
 }

@@ -1,4 +1,4 @@
-# SK Vision XR 6: Immersive Reality
+# SK Vision XR 6.4 | Phone browsing and two-hand racing
 
 **A phone-first spatial entertainment and mixed reality experience**
 
@@ -8,7 +8,53 @@ Mobile mixed-reality-style workspace with tracked hand interaction, dual-eye hea
 
 | Release | Platform | Development and maintenance |
 | :--- | :--- | :--- |
-| XR 6 | Browser-based, iOS and Android | **Dhruv Saini** |
+| XR 6.4 | Browser-based, iOS and Android | **Dhruv Saini** |
+
+## Start here
+
+1. Upload everything inside the extracted folder. Keep **scenes**, **vendor**, **tests** and **companion** intact. Open the site in landscape and confirm **XR 6.4** on the start screen.
+2. Pick **Point and hold** and start with the camera. Allow camera and motion access. Keep one index finger visible to the rear camera. Hold the pointer over a tile until the ring fills. Move away between selections. **Head gaze** is available without a camera.
+3. To move a window, hold **Move**, shift your finger, then keep still for about 0.8 seconds. You can also press and drag the title directly on either half of the display. Release to place it.
+4. Open **Home → Environments**. Try **Alpine meadow**, **Shudu Lake** or **Northern lights**. Use **Next** for more choices. Each photo loads when selected. Try **Graphics → Balanced** on a warm or slow phone.
+5. Open **Home → Games** and choose **Hoop Arena**. Point at the rim until the target turns green, then keep still for the shot. Move your finger away before aiming again. **Centre** aligns the game to your current view. **Exit** returns to Games. The bottom recovery buttons require screen contact.
+6. For YouTube title results, follow the setup below. **Browser** and **YouTube** are separate Home tiles. Both tiles are on the first page. **Controls** is on the next page.
+
+## Browser and YouTube without a laptop
+
+Choose the behaviour on the start screen. Safari stores your preference on this device. Both modes use the phone and an internet connection.
+
+| Launch choice | Browser | YouTube |
+| --- | --- | --- |
+| Stay in VR when supported (default) | Type an HTTPS address or domain and choose **Search / Go** for an embedded preview. A site name gives a list of links. | Type a title and choose **Search**. Select a numbered result. Select **Results** to go back or **Next** for the next loaded item. |
+| Open original site on phone | Enter a domain for direct navigation. A name or phrase opens Brave Search. | Enter a title to open the official YouTube results or a watch URL to open that video. No API key required. |
+
+The second mode opens the actual site in the current tab and leaves split-screen VR. It may hand off to an installed app. Use the phone's Back control or return to Safari to reopen Vision. You may need to re-enter the headset. **Original ↗** on the VR keyboard or player lets you do this once without changing the preference. **VR view** on the original-mode keyboard works in the other direction.
+
+### Stay in VR
+
+1. Open **Home → YouTube** or **Home → Browser**. Point at letters and hold. For two identical letters, move off the key and return. Use **To web** or **To YouTube** to switch without retyping. **Edit** keeps the current search. **New** starts fresh.
+2. For full YouTube title search, open [Search setup](https://dhruvsaini7838.github.io/vision/setup.html) once after deployment. Create a dedicated Google Cloud key for YouTube Data API v3, restrict it to that API and the website `https://dhruvsaini7838.github.io/*`, then use **Check and save** in the same Safari browser. Keep the key out of the repository. Without it, only matching video links from the public web index are shown. This can return no videos.
+3. Pick a numbered result. With Jarvis enabled, try “Hey Jarvis, search YouTube for mountain biking”, then “Hey Jarvis, open result two”. “Hey Jarvis, play mountain biking on YouTube” requests the first embeddable match when the official API is configured. Safari may still need a physical tap for playback.
+4. **Save** remembers a site or video. Choose **Saved** on either keyboard to reopen it. Choose **Unsave** to remove it. Up to 60 entries are kept on this browser. Site URLs containing queries or fragments are excluded to reduce accidental storage of private tokens. Only save public links. A saved site refers to the initial address opened, since the app cannot read navigation inside another website.
+5. Some sites block previews, login or playback. For an empty frame choose **Original**. Use **Single** for direct touchscreen interaction on an embedded site. Hand and gaze input control the Vision interface only. Some players do not appear in both eyes. Browser restrictions still apply.
+
+## Two-hand driving and eye level
+
+Sit still, face straight ahead and put the phone in landscape. Select **Point and hold**, grant camera and motion access and keep the rear camera clear. The first hand model download requires internet access.
+
+1. Choose **Home → Games → Neon Drift**, the full 3D racing game. The separate Classic arcade racing game uses the earlier controls.
+2. Raise both hands in front of the rear camera as if gripping a wheel at 9 and 3. Keep the palms separated and level for about 0.35 seconds. The grip strips turn green when locked. Fingertips can curl slightly as long as both hands stay visible.
+3. Raise the left hand and lower the right to steer right. Reverse to steer left. Return level to drive straight. Sliding both hands sideways together should keep your direction. The wheel estimates palm angle and has no physical force feedback.
+4. Losing a hand for more than about 0.36 seconds pauses a locked race. Show one index finger and select **Resume**. Put both hands level again to lock. You can also drag on the touchscreen or use a supported controller. **Centre** resets the view and grip without restarting the race.
+5. Games and world selections reset the vertical angle and face your current direction. If you selected a tile while looking down, face forward and select **Centre** once. Try **Balanced** graphics if tracking is slow. Avoid walking or driving while wearing the headset.
+
+### Privacy and limits
+
+Your restricted key is saved to local storage on this device. Any script running on the same origin could read it. Use **Forget key** on the setup page to remove the local copy. You can revoke it in Google Cloud. Search terms go to the chosen provider. Results are held in memory until exit or a new search. Opening a result contacts its website. SK Vision does not store a database of visited pages from the search panel. Review [YouTube terms](https://www.youtube.com/t/terms), [Google privacy](https://policies.google.com/privacy), [YouTube search documentation](https://developers.google.com/youtube/data/reference/rest/v3/search/list) and [Mwmbl's search service](https://developer.mwmbl.org/).
+
+### Standalone phone player
+
+Open [Phone Cinema](https://dhruvsaini7838.github.io/vision/cinema.html) for touch-only playback without WebGL or camera. Enter a title and tap **YouTube search**, or enter a site and tap **Web / Go**. Choose a result and tap **Both eyes**. Local video and direct links still work. The percentage button changes size. **Single → Open original** leaves SK Vision explicitly if a site blocks the preview. For an inline video already playing on another site, see the optional [Safari guide](safari.html).
 
 ## Contents
 
@@ -52,7 +98,7 @@ Mobile mixed-reality-style workspace with tracked hand interaction, dual-eye hea
 - Native browser-based workspace and a remote interactive desktop browser panel.
 - Official YouTube link playback in phone mode, explicit search routes, approved desktop tab casting and interactive browser streaming.
 - Local videos, direct HTTPS video URLs, public PeerTube video search and playback, flat side-by-side 3D, monoscopic 180° and 360° video modes.
-- Nine detailed procedural immersive environments, camera passthrough, starfield and custom 2:1 panorama import.
+- Eight bundled photographic panoramas, three animated 3D worlds, passthrough, starfield and a personal 2:1 panorama option.
 - Eight seated 3D games, plus the six legacy arcade games and balloon pop.
 - Automatic, Performance, Balanced and Ultra graphics presets; locally cached app shell when service worker installation succeeds.
 - Jarvis voice commands, application launcher, clocks, weather and other utility panels.
@@ -116,7 +162,7 @@ Keep the hand in the rear camera's field of view, with good lighting and minimal
 | Bluetooth controller | A confirms the centred selection and B returns Home, when supported by the browser. |
 | Bluetooth keyboard | Enter/Space confirms, M or Escape returns Home. |
 
-Change the input method from **Home > Controls**.
+Change the input method from **Home > Next > Controls**.
 
 ### Recovery controls
 
@@ -139,10 +185,10 @@ Every supported spatial application window has a title-bar Move control and a to
 
 1. Point and hold on **Move** in the window header or toolbar.
 2. Move the pointing finger in the desired direction. The window follows, keeping its original relative offset.
-3. Once the window is in the desired location, hold the finger still for about one second. A progress ring completes and the window is placed.
+3. Once the window is in the desired location, hold the finger still for about 0.8 seconds. A progress ring completes and the window is placed.
 4. The window stays at the chosen location. Move the pointer away before the next selection.
 
-The initial Move selection cannot immediately place the window. A distinct displacement is required. To cancel, point and hold at **Cancel move** in the spatial dock; losing hand tracking for an extended moment also cancels and returns the window to its original location. Head-gaze mode supports the same Move-and-hold workflow using head movement.
+The dock offers **Place here** and **Cancel move**. On the touchscreen, drag the title in either eye or tap a destination during Move mode. A distinct displacement is required. To cancel, point and hold at **Cancel move** in the spatial dock; losing hand tracking for an extended moment also cancels and returns the window to its original location. Head-gaze mode supports the same Move-and-hold workflow using head movement.
 
 ### Resize, maximise and minimise
 
@@ -160,7 +206,7 @@ Workspace positions and supported window preferences are stored locally. The ren
 
 ## Headset calibration
 
-The first launch applies the XR4 comfort profile, matching images in both eyes, neutral offsets, larger UI surfaces and a 58-degree vertical field of view.
+The first launch applies the comfort profile, matching images in both eyes, neutral offsets, larger UI surfaces and a 58-degree vertical field of view.
 
 To refine alignment:
 
@@ -195,10 +241,18 @@ In VR, open **Home > Jarvis / mic**. Mic is also available in both recovery stri
 | Hey Jarvis, open mountain lodge | Switch scenery |
 | Hey Jarvis, open northern lights | Switch scenery |
 | Hey Jarvis, open cinema | Switch to Grand Cinema |
-| Hey Jarvis, open YouTube | Media hub |
-| Hey Jarvis, search YouTube for nature | Save a search or use paired desktop |
+| Hey Jarvis, open result two | Open the second visible result |
+| Hey Jarvis, next results | Show the next results page |
+| Hey Jarvis, back to results | Leave the player and keep the current list |
+| Hey Jarvis, new search | Start a fresh search |
+| Hey Jarvis, open phone cinema | Open the phone player inside the workspace |
+| Hey Jarvis, both eyes | Split the current Phone Cinema view |
+| Hey Jarvis, single view | Return to one full view |
+| Hey Jarvis, skip forward | Advance ten seconds in a controllable video |
+| Hey Jarvis, open YouTube | YouTube search keyboard |
+| Hey Jarvis, search YouTube for nature | Show matching videos inside the headset |
 | Hey Jarvis, search Wikipedia for Saturn | Reader results |
-| Hey Jarvis, open browser | Browser hub |
+| Hey Jarvis, open browser | Website or search keyboard |
 | Hey Jarvis, open local cinema | Video player |
 | Hey Jarvis, pause video | Pause local video or YouTube |
 | Hey Jarvis, volume up | Adjust app player volume |
@@ -213,28 +267,23 @@ Continuous listening requires the wake phrase. In one-command or typed mode, ent
 
 ### Phone-only media and browsing
 
-From Home open **Media hub** (also available via YouTube). The available paths are intentionally separated:
+Use **Home → Media hub → Phone Cinema** or **Home → Browser tools → Phone Cinema** in the main app. For the spatial keyboard, use **YouTube link**, **Direct stream** or **Website or search**. During cinema playback the workspace pauses rendering and ignores background selections. **Exit** takes you back to Home in the same mode. Standalone cinema only supports touch and keyboard. The main workspace adds Jarvis and point-and-hold for cinema toolbar buttons with active camera tracking. Select the percentage to change screen size. A physical tap can still be necessary for first playback, sound, file selection, text entry and web navigation.
 
-| Mode | Both eyes? | Computer required? |
+| Source | Phone path | What to expect |
 | --- | --- | --- |
-| Local MP4 / supported video | Yes | No |
-| Public HTTPS direct video URL | Yes, if CORS and format permit | No |
-| PeerTube link or instance video search | Yes, if public stream format and CORS permit | No |
-| Official YouTube player | Phone single view only | No |
-| YouTube / arbitrary browser via companion | Yes | Running computer |
-| Desktop tab cast | Yes | Running computer |
-| Wikipedia Reader | Yes, native spatial text | No |
-| External websites / allowed embeds | Explicit phone view | No |
+| Local video | Choose video | One decoder draws matching views. Use a phone-compatible format such as H.264 MP4. |
+| Direct HTTPS video | Web / Go or Direct stream | Regular HTML video playback. Live streams and seeking depend on the browser, format and server. |
+| YouTube | Search by title or use a watch link | One official inline player with optional two-eye display. No duplicate audio. Owners can block embedding. |
+| Website | Web / Go | Sandboxed preview. Use Single to navigate. In split mode only the left page is interactive. Forms, logins and some scripts may fail. Use the original site for sensitive activity. |
+| Search | Type a title or site name and select Search / Go | Select a result inside VR. Results returns to your list. |
+| Article | Browser tools → Wikipedia reader (VR) | Search and page through text in the headset. |
+| Video already in Safari | Playing in Safari? | Optional shortcut for an accessible HTML video in the current page. Excludes YouTube, other frames and protected players. |
+| Public PeerTube | Media hub → PeerTube search | Browse public results from the selected instance. Availability depends on the instance and stream permissions. |
+| Spatial video | Local cinema | Cinema room, true SBS files, 180° and 360° sources. Online WebGL video needs CORS. Use Phone player for an ordinary direct URL if WebGL access fails. |
 
-1. For a local file, open **Home > Local cinema > Choose file**. If the device picker rejects an air gesture, physically tap the control.
-2. For a public media URL, select **Video URL** and enter a direct MP4, WebM or supported HLS stream. This is not a normal watch-page URL. The server must allow cross-origin video access for WebGL.
-3. For PeerTube, select **PeerTube video** and enter a public watch link. The player uses the instance's documented API to discover a compatible public stream. Select **PeerTube search** to search a configured public instance; change instance in its results menu. Default is the project's public demo instance, which may not contain the desired content. Use a public PeerTube instance with suitable content, and only videos you have permission to watch.
-4. For YouTube, select **YouTube link**, enter a URL or video ID, and explicitly choose **Watch on phone** to interact with the official embedded player. If a publisher blocks embedding, use the regular YouTube website in phone mode or the cast option. **YouTube search** can prepare a search; **Open search on phone** opens the regular browser route. A paired companion can search YouTube without leaving VR.
-5. To watch a standard video in a cinema, open **Local cinema > Cinema room**. Use play/pause, seek, volume and maximise. **3D SBS** is for a genuine side-by-side stereoscopic video; switch it off for regular videos. **180° view** expects monoscopic equirectangular VR180; **360° view** expects monoscopic full equirectangular video. Home/Close exits immersive playback.
-6. For phone-only information browsing, choose **Home > Browser > Wikipedia reader (VR)**, search a topic, and use Next page / Next result. The reader uses plain-text summaries from the MediaWiki API. Select Open original then Phone view for the complete external article.
-7. For general websites, use **Browser > Open embed (phone view)** or **External browser (phone)**. External websites can deny iframe embedding. Full remote browser is the correct route for arbitrary websites in both eyes.
+Sites can refuse to appear in an iframe. The split preview for web pages and YouTube uses an SVG filter to display the existing frame twice. It does not read third-party pixels or create a second browsing session. Hardware video overlays, cross-origin rendering, platform policies and protected playback can produce a missing or black image. A successful Eye check only proves that ordinary page graphics work. Errors 101 or 150 mean the owner disabled embedding. For 153, check the HTTPS deployment and referrer settings. Try **Open original**. This build cannot mirror arbitrary apps or other tabs.
 
-Neither GitHub Pages nor Safari grants a web page access to pixels in arbitrary cross-origin frames, so XR6 cannot convert every website or YouTube video to a stereo texture locally. The official YouTube player is deliberately not disguised as a native two-eye player. It may require a physical tap for sound and playback. No downloading, scraping or unofficial extraction of protected YouTube streams is used.
+Online content still needs a network connection. No computer is involved in the phone paths above. The following desktop features remain optional.
 
 ### Interactive desktop browser with optional live tab audio
 
@@ -249,7 +298,7 @@ npm start
 
 1. The companion launches a dedicated isolated Chromium browser and opens its control tab at http://127.0.0.1:8765. Keep it and the terminal running. If the control tab is not opened automatically, open that address in the dedicated Chromium instance.
 2. On the phone choose **Home > Remote browser / cast > Enter code** and type the 16-character code. Approve only your own phone in the control tab.
-3. Use **Browser > Full remote browser** in the headset, then enter any ordinary HTTP(S) website or a search. The companion accepts click, scroll, text, navigation and tab commands.
+3. Use **Browser tools > Desktop browser** in the headset, then enter any ordinary HTTP(S) website or a search. The companion accepts click, scroll, text, navigation and tab commands.
 4. For typical pages the screenshot mode works at about 12 frames per second without sound. For YouTube or video, physically click **Live tab capture + audio** in the control tab. Select the actual dedicated content browser tab (not the control tab, entire screen or another website) and enable sharing tab audio. The companion uses the screen capture stream targeting up to 30 FPS and sends real audio if the capture provider offers it.
 5. Select Sound on the phone if required. Navigation of the same tab retains interactivity. Switching or opening tabs returns to screenshot mode; repeat live capture for the new tab. Some browser/platform combinations cannot capture audio, and protected media may be black.
 6. **Disconnect** and stop sharing when finished. The current pairing protocol requires a code and approval. The local companion listens only on loopback; an isolated browser profile is used. A trusted network is recommended, and connecting across restrictive networks may need additional WebRTC infrastructure.
@@ -270,28 +319,26 @@ Open [cast.html](https://dhruvsaini7838.github.io/vision/cast.html) on desktop C
 
 ## Immersive environments and games
 
-Choose **Home > Environments** to browse the paginated list. All scenery is built using a shared Three.js renderer with procedural textures, lighting, instanced static objects and animation. These are richer stylised 3D environments, not photorealistic scans.
+Open **Home → Environments** and use **Next** to see every page. The scenery uses a shared WebGL renderer. Photos surround a fixed viewpoint and support looking around. They do not offer positional movement. The first load needs access to the image on GitHub Pages. The service worker can cache a photo after it loads. Where available, simple geometry appears during loading. The performance and balanced presets use 2048 × 1024 panorama textures. Auto and Ultra use up to 4096 × 2048. Only one stock panorama is active at once.
 
-| Environment | Features |
+| Option | What you see |
 | --- | --- |
-| Camera passthrough | Live rear camera and floating panels |
-| Starfield | Stars and coloured nebulae |
-| Grand cinema | Rows of upholstered-style seats, lit walls, cinema screen |
-| Space observatory | Planet, starfield and station observation deck |
-| Mountain lodge | Mountain terrain, snow, trees, furniture and wood textures |
-| Underwater retreat | Coral, fish, animated marine landscape |
-| Cyber city penthouse | Lit high-rises and futuristic lounge |
-| Tropical paradise | Water, palms, sand and sunlit deck |
-| Northern lights | Animated aurora ribbons and alpine lodge |
-| Zen garden | Pond, bamboo-style greenery and gate |
-| Moon base | Lunar terrain, stars and observation shelter |
-| Personal 360° photo | Import your own 2:1 equirectangular image |
- 
-For genuine photographic surroundings, use a suitable licensed 360° panorama image. The app decodes it locally and limits oversized images to a phone-compatible texture size. Tap the file picker physically if the browser blocks a synthetic selection.
+| Camera passthrough and Starfield | Your surroundings or stars and nebulae |
+| Alpine meadow, Salt Rock Beach, Garden pond | Panoramic landscapes |
+| Shudu Lake, Table Mountain | Lakeshore and sunset views |
+| Grand cinema, Shanghai skyline | Cinema auditorium and waterfront city lights |
+| Northern lights | A night photograph with animated aurora |
+| Space observatory and Moon base | A textured Earth with an atmospheric rim |
+| Underwater retreat | Animated water, drifting particles and fish |
+| Personal 360° photo | Import a 2:1 equirectangular image with a physical tap |
 
-### New 3D games
+[Photo and map sources](scenes/CREDITS.md)
 
-Open **Home > Games** and select a game. They take over the full surrounding 3D space, instead of a floating 2D arcade canvas. Use head movement or the tracked finger to aim/steer. Move the pointer off UI controls to aim. Use an Action button, a physical tap, Space or gamepad A. In Bowling, Hoop, Rhythm and Mystery, holding a stable game-world pointer for approximately one second can also act; move deliberately to re-arm. Stay seated. Use Exit game or Home to recover the workspace.
+### 3D games
+
+Open **Home → Games** while seated. Keep your hand away from the top controls during play. In Point and hold, aim steadily at the target for approximately 0.6 seconds or 0.5 seconds in Rhythm. Move away to re-arm. Head gaze uses the centre reticle. To play by touch, drag within either eye to steer, then lift to shoot or bowl. You can also aim with arrow keys or a supported gamepad stick. Space or A triggers an action. P toggles pause.
+
+Assist starts enabled. It helps centre shots and lanes, slows incoming obstacles and makes paddle returns more forgiving. Toggle **Assist on** to increase difficulty. Steering games use continuous movement. **Centre** realigns the arena without resetting your score. Use **Exit** to return to Games.
 
 | Game | Player objective |
 | --- | --- |
@@ -304,7 +351,7 @@ Open **Home > Games** and select a game. They take over the full surrounding 3D 
 | Air Hockey 3D | Move the paddle and compete with a simulated rival |
 | Mystery Escape | Activate the four crystals in the given colour sequence |
 
-The new games have scores, best scores stored locally, timers and game HUDs. Pause/Resume, Restart, Sound, Action and Exit controls are available. Sound may require a physical interaction to unlock the browser AudioContext. The legacy six arcade games and balloon pop remain under Classic arcade. Game motion and collisions are simplified original simulations, not console-grade physics or full room-scale tracking.
+The new games have scores, best scores stored locally, timers and game HUDs. Pause/Resume, Restart, Assist and Exit are available. Aim games also have an Action button. Sound may require a physical interaction to unlock the browser AudioContext. The six classic arcade games and balloon pop remain available. Game motion and collisions use simplified simulations for seated play.
 
 ### Graphics settings
 
@@ -355,8 +402,21 @@ vision/
 ├── calibration.js          # Optical settings and comfort profile
 ├── gestures.js             # Hand gesture validation
 ├── selection.js            # Point-and-hold and placement gates
+├── browse.js               # Original site navigation and saved items
+├── wheel.js                # Two-palm steering and tracking loss
+├── search.js               # Public web and YouTube API results
+├── search-ui.js            # Dual-eye result cards and navigation
+├── setup.html, setup.js    # Restricted key setup on the device
+├── cinema.html             # Standalone camera-free player
+├── phone-cinema.js         # Shared media routes, controls and dual view
+├── cinema.css              # Responsive player and eye layout
+├── safari.html             # iPhone shortcut setup
+├── browser-video.js        # Self-contained inline video helper
 ├── voice.js                # Jarvis commands and microphone handling
-├── environments.js         # Procedural environments
+├── environments.js         # World selection and geometry
+├── scenery.js              # Panorama loading and atmospheric effects
+├── scenes/                 # Local JPEG images and source credits
+├── game-art.js             # Playing surfaces and aiming guides
 ├── arcade.js               # Legacy arcade game engine
 ├── immersive-games.js      # Full 3D seated games
 ├── media-sources.js        # Public media and Wikipedia APIs
@@ -373,6 +433,8 @@ vision/
 ```
 
 ## Installation and deployment
+
+For GitHub Pages, extract the archive and upload its **contents** at the current site root. Keep index.html, cinema.html, cinema.css, phone-cinema.js, safari.html, browser-video.js and sw.js at the same level. Preserve scenes, vendor, companion, tests and the license files. Include wheel.js, browse.js, scenery.js, game-art.js, search.js, search-ui.js, setup.js and setup.html. Upload the whole release together to keep module versions consistent. If you have independent edits on GitHub, compare them on a branch first. After Pages deploys, reload and check for XR 6.4. A working Phone Cinema link is available even if the WebGL renderer fails.
 
 No frontend package installation or build step is required for GitHub Pages.
 
@@ -405,7 +467,7 @@ npm run smoke
 
 The smoke test requires a local Chrome or Chromium executable. Set `CHROME_PATH` when necessary.
 
-XR6 retains the XR5 tests and adds scene construction, game scoring, source parsing and mocked speech/launch checks. Node tests passed in the build environment. The full browser test was updated but could not run because its executable was unavailable; live iPhone/Android tracking, WebGL rendering, network video playback and actual remote audio require device testing. See [TEST_REPORT.md](TEST_REPORT.md).
+The XR 6.4 test suite covers the earlier interaction and scene tests plus phone media routing and layout. See [TEST_REPORT.md](TEST_REPORT.md) for local browser checks and device limits.
 
 Important limitations:
 
@@ -413,7 +475,7 @@ Important limitations:
 - Physical lens focus and eye spacing must be adjusted manually.
 - Continuous voice recognition, orientation locking and fullscreen support vary by browser.
 - Single-camera passthrough does not provide real binocular depth or positional 6DoF tracking.
-- Full browsing of arbitrary websites in VR requires a running computer companion.
+- The optional remote browser needs a running computer. Some sites still block playback or capture.
 - The app is a browser-based project, not a native iOS or Android application.
 
 ## License

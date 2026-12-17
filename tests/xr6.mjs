@@ -10,9 +10,9 @@ globalThis.document={createElement:()=>({width:0,height:0,getContext:()=>({fillR
 const scene=new T.Scene();
 const env=createEnvironments(T,scene);
 for(const [id] of ENVIRONMENTS){env.set(id);env.update(12.4);const visible=[...env.roots].filter(([k,g])=>g.visible).map(([k])=>k);assert.deepEqual(visible,['room','space'].includes(id)?[]:[id],id)}
-assert.ok([...env.roots.values()].some(g=>g.children.some(o=>o.isInstancedMesh)));
+let batches=0;scene.traverse(o=>{if(o.isInstancedMesh)batches++});assert.ok(batches>0);
 env.setPanorama({width:2048,height:1024});assert.ok(env.hasPanorama());env.set('panorama');assert.ok(env.roots.get('panorama').visible);
-console.log('PASS: 12 environment options, geometry creation, animation, batching and personal panorama');
+console.log('PASS: 14 environment options, geometry creation, animation, batching and personal panorama');
 const cam=new T.PerspectiveCamera(66,1,1,20000);let last;
 const game=new ImmersiveGames(T,scene,cam,(title,status,hint)=>last={title,status,hint});
 const before=scene.children.length;
@@ -56,3 +56,23 @@ rec.onresult({resultIndex:0,results:[{isFinal:true,0:{transcript:'calibrate'}}]}
 assistant.start(false);rec.onerror({error:'not-allowed'});assert.equal(assistant.enabled,false);
 assert.ok(states.at(-1).msg.includes('permission blocked'));assistant.command('play neon drift');assert.deepEqual(commands.at(-1),['gameStart','neon']);
 console.log('PASS: one-command completion, blocked mic recovery state and typed fallback with simulated recognition');
+
+// Project scene coordinates to both narrow and wide phone eyes before aiming.
+for(const aspect of [.95,1.22]){
+ cam.aspect=aspect;cam.rotation.y=.46;cam.updateMatrixWorld();cam.updateProjectionMatrix();
+ const pointer=p=>{game.root.updateMatrixWorld();const v=p.clone().applyMatrix4(game.root.matrixWorld).project(cam);return {x:(1+v.x)/2,y:(1-v.y)/2}};
+ game.start('hoop3d');game.aimFromCamera(pointer(game.hoop.position));assert.equal(game.aim,0);assert.equal(game.aimY,0);
+ game.action();for(let i=0;i<50;i++)game.update(.04);assert.equal(game.score,3);
+ game.start('mystery');
+ for(const i of [1,3,0,2]){
+   game.aimFromCamera(pointer(game.crystals[i].position));assert.equal(game.focus,i);
+   game.cooldown=0;game.action();
+ }
+ assert.ok(game.done);assert.equal(game.score,100);
+ game.start('bowling3d');game.aimFromCamera(pointer(new T.Vector3(0,-1190,-9000)));game.action();
+ for(let i=0;i<80;i++)game.update(.04);assert.equal(game.score,100);assert.equal(game.round,2);
+ game.start('hockey3d');game.puck.position.set(980,-1060,-5650);game.vz=-1400;game.update(.03);
+ assert.ok(game.vz>0);assert.equal(game.score,0);game.puck.position.set(0,-1060,-5650);game.vz=-1200;game.update(.03);assert.equal(game.score,1);
+ game.clear();
+}
+console.log('PASS: projected aim across different eye sizes, crystal selection, strike and hockey rails/goals');
