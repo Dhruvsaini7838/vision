@@ -18,78 +18,43 @@ export function jarvisCommand(transcript, awakeUntil = 0, now = Date.now()) {
     'settings': 'settings', 'open settings': 'settings',
     'zoom in': 'larger', 'make it bigger': 'larger', 'zoom out': 'smaller', 'make it smaller': 'smaller',
     'recenter': 'recenter', 'recenter view': 'recenter', 'centre view': 'recenter',
-    'show grid': 'grid', 'show alignment grid': 'grid', 'exit vr': 'exit', 'stop listening': 'stop'
+    'show grid': 'grid', 'show alignment grid': 'grid', 'exit vr': 'exit', 'stop listening': 'stop', 'open environments':'environments', 'open games':'games', 'open cinema':'cinemaEnv', 'open space station':'stationEnv', 'open mountain retreat':'mountainEnv', 'open underwater':'underwaterEnv'
   };
   return {command: Object.hasOwn(commands, request) ? commands[request] : null, awakeUntil: 0};
 }
 
-export function setupJarvis(onCommand, onState) {
-  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-  let recognition = null, enabled = false, isListening = false, wakeUntil = 0;
-  let startedAt = 0, shortSessions = 0, retry = 0;
-  const lang = /^en(-|$)/i.test(navigator.language) ? navigator.language : 'en-GB';
-  function stop(message = 'Jarvis off') {
-    enabled = isListening = false;
-    wakeUntil = 0;
-    clearTimeout(retry);
-    const current = recognition;
-    recognition = null;
-    try { current?.abort(); } catch {}
-    onState(false, message);
+export function setupJarvis(onCommand,onState) {
+  const Recognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+  let session=null,enabled=false,listening=false,retry=0,failures=0,wakeUntil=0,started=0,oneShot=false;
+  const lang=/^en(-|$)/i.test(navigator.language)?navigator.language:'en-GB';
+  const state=(message)=>onState(enabled,message);
+  function stop(message='Jarvis off'){
+    enabled=listening=false;wakeUntil=0;clearTimeout(retry);const old=session;session=null;try{old?.abort()}catch{}state(message);
   }
-  function listen() {
-    if (!enabled || document.hidden || !recognition) return;
-    startedAt = Date.now();
-    try { recognition.start(); }
-    catch { stop('Tap Enable Jarvis to resume voice controls'); }
-  }
-  function start() {
-    if (!Recognition) { onState(false, 'Voice recognition is unavailable in this browser'); return; }
-    if (enabled) return;
-    try { recognition = new Recognition(); }
-    catch { onState(false, 'Voice recognition could not start'); return; }
-    const session = recognition;
-    enabled = true;
-    shortSessions = 0;
-    session.lang = lang;
-    session.continuous = true;
-    session.interimResults = false;
-    session.onstart = () => {
-      if (recognition !== session) return;
-      isListening = true;
-      onState(true, 'Listening · say “Hey Jarvis, calibrate it”');
-    };
-    session.onresult = event => {
-      if (recognition !== session || document.hidden) return;
-      shortSessions = 0;
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        if (!event.results[i].isFinal) continue;
-        const result = jarvisCommand(event.results[i][0].transcript, wakeUntil);
-        wakeUntil = result.awakeUntil;
-        if (result.command === 'stop') { stop(); return; }
-        if (result.command) onCommand(result.command, result.query);
-        else if (wakeUntil) onState(true, 'Jarvis is listening for a command');
+  function listen(){
+    if(!enabled||document.hidden)return;
+    let current;try{current=new Recognition()}catch{stop('Voice service could not start');return}
+    session=current;started=Date.now();current.lang=lang;current.continuous=!oneShot;current.interimResults=false;
+    current.onstart=()=>{if(session!==current)return;listening=true;state(oneShot?'Listening for one command':'Listening: say Hey Jarvis, then a command')};
+    current.onresult=e=>{if(session!==current||document.hidden)return;failures=0;
+      for(let i=e.resultIndex;i<e.results.length;i++){if(!e.results[i].isFinal)continue;
+        const raw=e.results[i][0].transcript;const result=jarvisCommand(oneShot&&!/^hey jarvis/i.test(raw)?'Hey Jarvis '+raw:raw,wakeUntil);wakeUntil=result.awakeUntil;
+        if(result.command==='stop'){stop();return}if(result.command)onCommand(result.command,result.query);else if(wakeUntil)state('Say a command');
       }
     };
-    session.onerror = event => {
-      if (recognition !== session || event.error === 'aborted' || event.error === 'no-speech') return;
-      const reason = event.error === 'not-allowed' || event.error === 'service-not-allowed'
-        ? 'Allow microphone access to enable Jarvis'
-        : 'Voice recognition unavailable · use Auto setup';
-      stop(reason);
+    current.onerror=e=>{if(session!==current)return;
+      if(['aborted','no-speech','network'].includes(e.error)){if(e.error==='network')state('Speech service network error. Retrying briefly.');return}
+      stop(e.error==='not-allowed'||e.error==='service-not-allowed'?'Microphone blocked. Tap Enable Jarvis and allow permission.':e.error==='audio-capture'?'No microphone available. Check device permissions.':'Voice error: '+e.error+'. Try push to talk.');
     };
-    session.onend = () => {
-      if (recognition !== session || !enabled || document.hidden) return;
-      isListening = false;
-      shortSessions = Date.now() - startedAt < 1200 ? shortSessions + 1 : 0;
-      if (shortSessions >= 3) { stop('Tap Enable Jarvis to resume voice controls'); return; }
-      retry = setTimeout(listen, 500);
+    current.onend=()=>{if(session!==current||!enabled)return;session=null;listening=false;
+      if(oneShot){stop('Push to talk finished');return}
+      failures=Date.now()-started<1600?failures+1:0;
+      if(failures>=6){stop('Voice service repeatedly stopped. Try push to talk with a physical tap.');return}
+      state('Voice service reconnecting');retry=setTimeout(listen,Math.min(8000,700*2**failures));
     };
-    onState(true, 'Starting Jarvis…');
-    listen();
+    try{current.start()}catch{stop('Speech requires a physical tap or another browser. Try push to talk.')}
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && enabled) stop('Jarvis paused · tap Enable Jarvis to resume');
-  });
-  return { supported: !!Recognition, start, stop, get enabled() { return enabled; }, get listening() { return isListening; } };
+  function start(single=false){if(!Recognition){state('Voice recognition unavailable in this browser');return}if(enabled)stop();oneShot=single;enabled=true;failures=0;state('Starting microphone');listen()}
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&enabled)stop('Jarvis paused. Tap Enable Jarvis to resume.')});
+  return {supported:!!Recognition,start,stop,get enabled(){return enabled},get listening(){return listening}};
 }

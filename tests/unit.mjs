@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {PinchGate} from '../gestures.js';
+import {destinationURL} from '../remote.js';
+import {jarvisCommand} from '../voice.js';
+const gate=new PinchGate();const events=[];let t=0;
+const feed=(r,n=1)=>{for(let i=0;i<n;i++){t+=40;const event=gate.update(r,t);if(event)events.push(event)}};
+feed(.1,5);assert.deepEqual(events,[],'initially closed hand cannot click');
+feed(.7,3);feed(.2,2);assert.deepEqual(events,['down']);
+assert.equal(gate.update(.2,t),null,'duplicate frame ignored');
+feed(.4,4);feed(.65,2);assert.deepEqual(events,['down','up']);
+feed(.7,3);feed(.2,2);assert.equal(gate.update(NaN,t+40),'cancel');
+assert.equal(destinationURL('bbc.co.uk'),'https://bbc.co.uk/');
+assert.equal(destinationURL('javascript:alert(1)'),null);
+assert.equal(destinationURL('cats','youtube'),'https://www.youtube.com/results?search_query=cats');
+assert.equal(destinationURL('https://user:pass@example.com'),null);
+assert.equal(jarvisCommand('Hey Jarvis open games').command,'games');
+assert.equal(jarvisCommand('open games').command,null);
+console.log('PASS: pinch arming, hysteresis, fresh frames, cancel; URL and voice parsing');

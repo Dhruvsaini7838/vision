@@ -22,6 +22,8 @@ export const controls = {
   smoothing: ['Cursor response', .15, .9, .05, .55],
   confidence: ['Tracking confidence', .3, .85, .05, .5],
   debounce: ['Pinch debounce (ms)', 80, 350, 10, 120],
+  handDwell: ['Auto hand click (0 = off)',0,1,1,0],
+  headDwell: ['Combined auto gaze (0 = off)',0,1,1,0],
   dwell: ['Gaze dwell (seconds)', .4, 2, .1, .9],
   gain: ['Head movement gain', .5, 1.5, .05, 1],
   motion: ['Head response', .1, 1, .05, .4],

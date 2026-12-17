@@ -108,6 +108,7 @@ button.sel{border-color:var(--acc);color:var(--acc)}
 #calibration h2{margin:0 0 8px}#calibration footer{position:sticky;bottom:0;padding:8px;background:#101a27;display:flex;gap:8px}
 .sliders{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;padding:12px 0}
 .sliders label{display:block;font-size:14px}.sliders input{display:block;width:100%;accent-color:var(--acc)}.sliders output{float:right;color:var(--acc)}
+body.immersive:not(.headset) #gl{z-index:1}
 body.headset #world{visibility:hidden;pointer-events:none}body.headset #world *{pointer-events:none!important}
 body.headset #hud,body.headset #fx,body.headset #hands,body.headset #env{display:none!important}
 body.headset #cam{opacity:0!important}body.headset #gl{pointer-events:auto;touch-action:none}
@@ -135,7 +136,7 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 #destination h2{margin:0}#destination input{box-sizing:border-box;width:100%;font:inherit;padding:12px;margin:6px 0 14px;color:inherit;background:#0a121c;border:1px solid #668093;border-radius:8px}
 #destinationLink{background:#9ae8f5;color:#11202b}#destinationLink[aria-disabled=true]{opacity:.45}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three.module.js","three/addons/":"./vendor/addons/"}}</script>
 </head>
 <body>
 <video id="cam" playsinline muted autoplay></video>
@@ -167,7 +168,7 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
     <h3>World</h3>
     <div class="row"><button data-act="room" id="bRoom" class="sel">My room</button><button data-act="space" id="bSpace">Space</button></div>
     <h3>PS5 cast</h3>
-    <div class="row"><input id="castCode" placeholder="4-digit code from computer" inputmode="numeric" maxlength="4" autocomplete="off"><button data-act="castGo">Connect</button></div>
+    <div class="row"><input id="castCode" placeholder="16-character pairing code" inputmode="text" maxlength="19" autocomplete="off"><button data-act="castGo">Connect</button></div>
     <h3>Browser</h3>
     <div class="row"><input id="wurl" placeholder="Website or search" inputmode="url" autocomplete="off" autocapitalize="off"><button data-act="wOpenUrl">Open</button></div>
     <h3>Screens</h3>
@@ -194,10 +195,10 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
     <div class="launch-tools"><button id="prepare" disabled>Calibrate headset</button>
     <button id="startAuto">Auto setup</button>
     <button id="jarvisStart" disabled>Enable Jarvis</button></div>
-    <details class="use-help"><summary>How to control the headset</summary><p>Pinch the Drag strip to move a window. Use Menu + or Zoom + to enlarge it. Say “Hey Jarvis, open full menu” for apps and tools, or “Hey Jarvis, open YouTube and place it in front of me.” To watch a computer tab in both lenses, open the <a href="cast.html" target="_blank" rel="noopener">cast page</a> on your computer.</p></details>
+    <details class="use-help"><summary>How to control the headset</summary><p>Aim, pinch, then release over the same button to select. Automatic pointing clicks are off by default. Pinch the Drag strip to move a window. Use Menu + or Zoom + to enlarge it. Say “Hey Jarvis, open full menu” for apps and tools, or “Hey Jarvis, open YouTube and place it in front of me.” To watch a computer tab in both lenses, open the <a href="cast.html" target="_blank" rel="noopener">cast page</a> on your computer.</p></details>
     <p class="seated">Use the headset seated, with your phone sideways and the rear camera clear. Walking, driving and navigating obstacles are unsafe.</p>
     <p id="jarvisState" role="status"></p>
-    <button id="withoutCam" hidden>Continue without camera</button>
+    <button id="withoutCam">Phone without camera</button><button id="withoutCamVR">VR without camera</button>
     <div id="st" role="status">Loading renderer…</div>
   </div>
 </div>
@@ -214,13 +215,14 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
   <form method="dialog">
     <h2>Jarvis voice controls</h2>
     <p>Use your microphone for commands like “Hey Jarvis, calibrate it” or “Hey Jarvis, open menu.” Your browser may send audio to its speech recognition service.</p>
-    <button id="jarvisConsent" type="button">Enable microphone for Jarvis</button>
+    <button id="jarvisConsent" type="button">Enable continuous listening</button><button id="jarvisPush" type="button">Push to talk (one command)</button>
     <button>Cancel</button>
   </form>
 </dialog>
 <input type="file" id="localFile" accept="video/*">
+<script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import('./app.js').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check your connection to the Three.js CDN. ' + e.message; });
+import('./app.js').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
 </script>
 </body>
 </html>

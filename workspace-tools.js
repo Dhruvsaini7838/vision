@@ -77,14 +77,15 @@ export function setupKeyboard(panel,acts,front,isVR,onText){
   }
   function move(by){const i=Math.max(0,Math.min(target.value.length,(by<0?target.selectionStart:target.selectionEnd)+by));target.setSelectionRange(i,i);sync()}
   function edge(end){const i=end?target.value.length:0;target.setSelectionRange(i,i);sync()}
-  function enter(){if(submit){panel.element.hidden=true;submit()}else acts.kGo()}
+  const genericGo=acts.kGo;
+  function enter(){if(submit){const action=submit;submit=null;panel.element.hidden=true;action()}else genericGo()}
   buffer.oninput=()=>{if(target!==buffer){target.value=buffer.value;target.setSelectionRange(buffer.selectionStart,buffer.selectionEnd)}sync()};
   buffer.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();enter()}});
   function edit(field=buffer,action=null,caption='Website, YouTube link or stock symbol'){
     target=field;submit=action;buffer.placeholder=caption;
     target.setSelectionRange(target.value.length,target.value.length);sync();front(panel,-.12);
   }
-  Object.assign(acts,{kb:()=>edit(),key:el=>{replace(el.dataset.k);if(shift){shift=false;keys()}},bksp:()=>replace('','back'),deleteKey:()=>replace('','delete'),
+  Object.assign(acts,{kGo:enter,kb:()=>edit(),key:el=>{replace(el.dataset.k);if(shift){shift=false;keys()}},bksp:()=>replace('','back'),deleteKey:()=>replace('','delete'),
     leftKey:()=>move(-1),rightKey:()=>move(1),upKey:()=>edge(false),downKey:()=>edge(true),enterKey:enter,shift:()=>{shift=!shift;keys()},caps:()=>{caps=!caps;keys()},symbols:()=>{symbols=!symbols;keys()},
     kClear:()=>{target.value='';target.dispatchEvent(new Event('input',{bubbles:true}));sync()}
   });

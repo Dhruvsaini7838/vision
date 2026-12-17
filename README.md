@@ -1,82 +1,92 @@
-# SK Vision
+# SK Vision XR 3
+An upgraded phone-first spatial workspace based on Dhruv Saini's SK Vision fork (source commit 8d9da6d). The upstream project is MIT-licensed; the original license and copyright are preserved. This is a new experimental upgrade, not a native Vision Pro, Meta Quest or Wolvic port.
 
-SK Vision is a static browser app for camera passthrough, floating apps, hand controls, air drawing and 3D games. It adds split-screen headset support to [Sudhakaran7’s original SK Vision](https://github.com/Sudhakaran7/SK-Vision). Original copyright and attribution are in the [MIT licence](LICENSE).
+## 1. Upload the complete project
+1. Extract the ZIP. Open the folder containing index.html.
+2. In GitHub, open your existing vision repository. Back up its current main branch first.
+3. Replace the existing source files with **all** files and folders from this package. Keep vendor/, companion/, tests/, .nojekyll and LICENSE. Do not upload the ZIP itself and do not put everything inside an extra directory.
+4. Commit to main. In Settings > Pages, use Deploy from a branch, main, /(root), as before.
+5. Wait for the deployment, then open https://dhruvsaini7838.github.io/vision/ on the phone. Refresh or clear the website's cached data if the old version is still visible.
 
-## Start
+The root site is static and has no build step. Three.js and PeerJS are bundled locally. MediaPipe's hand model and runtime still load from external CDNs. Internet access is needed for online services, speech recognition and initial tracking assets.
 
-Open the deployed HTTPS site in current iPhone Safari, Android Chrome or Brave. Desktop Chrome is suitable for development. Grant camera and, where prompted, motion access. If the camera cannot open, choose **Continue without camera** and use touch or head control. Weather can optionally use your location.
+## 2. First use on iPhone or Android
+- Use Safari on iPhone or Chrome on Android. Enable auto-rotate, turn the phone horizontally, and start VR Headset Mode. Permit motion and rear camera access if you want hand tracking and camera passthrough. Use VR without camera if permissions fail or you only want immersive worlds.
+- If you want Jarvis, enable it **before** placing the phone in the headset. The browser requires a physical tap to request microphone permission.
+- Place the phone centrally in the headset with the rear camera unobstructed. Use physical lens spacing and focus adjustments if your headset has them.
+- Use seated, in a clear space. A single phone camera does not provide binocular depth or reliable low-latency obstacle awareness. Do not walk, drive, or rely on camera passthrough as a safety system. Stop if uncomfortable.
+- Your phone's browser controls fullscreen and orientation permissions. iPhone may retain browser chrome; not every mobile device supports landscape locking. This does not prevent the app from rendering two eye views.
 
-- **Smartphone Mode** opens the full-screen phone workspace, with the original floating web and media embeds. Tap **Menu → Apps** to open the launcher, or hold an open palm.
-- **VR Headset Mode** draws a landscape view for each lens. Sit down, rotate the phone, clear the rear-camera opening and mount it in the headset. Passthrough is for seated use. Walking, driving and navigating obstacles are unsafe.
-- Switch via **Menu → Enter headset** or the headset’s **Exit VR** button. Desktop users can also press Escape to exit. When motion data is absent, drag empty space in the headset view to look around.
+## 3. Calibration while wearing the headset
+The original per-eye calibration is preserved and expanded. Use Full menu > Calibration (or Quick settings > Calibration). Choose Clarity preset first, then enable the grid and use the +/- buttons to tune:
+1. Display eye separation: move the two displayed views until each is centered independently.
+2. Left/right horizontal adjustment: refine each eye independently.
+3. Vertical alignment: keep the crosshairs level inside both lenses.
+4. Screen scale and radial correction: tune edges and text, only a small step at a time.
+5. Virtual IPD: changes stereo scene depth; it is not a substitute for physically moving the lenses.
+6. FOV, UI scale, window distance and keyboard distance: improve readability. Comfort panels (stereo panels 0) are duplicated to both eyes without exaggerated panel disparity; the 3D environment remains stereo.
+Use Previous/Next to access settings, Done to leave. Values are saved in localStorage on this browser. Reset defaults if adjustment becomes confusing. No repeated phone removal is needed if tracking, headset gaze or a Bluetooth controller works. If physical lens alignment or permission changes are needed, remove the phone.
 
-## If headset text is blurry or menus are hard to reach
+## 4. Controls
+Point at a button, close thumb and index, then release while aiming at that same button. A valid release is required. The tracker needs fresh open frames before arming, fresh closed frames before a pinch and fresh open frames for release. A lost hand cancels pending clicks. Combined mode does not automatically activate targets by dwell unless explicitly enabled. If you prefer automatic gaze clicking, choose Controls > head (cycle through combined/hands/head), or explicitly enable Combined auto gaze in advanced calibration. Head-only mode defaults to gaze selection. Hand dwell is separately opt-in.
+- Open palm held still: Apps. Two fingers swiping: window switching. Pinch-hold the panel's Drag strip: move the panel. Two hands pinching: resize.
+- Touch either eye: same surface controls. Double-tap empty area: launcher.
+- Bluetooth gamepad where exposed by browser Gamepad API: A selects centered UI, B opens Apps. In games, left stick aims and A acts. Space key can also act in games.
+- Press M on a connected keyboard for Apps, Escape to explicitly exit VR.
+- Jarvis: continuous mode retries short sessions with backoff, or use one-command push to talk. Commands include open menu, open environments, open games, open cinema, open space station, open mountain retreat, open underwater, open YouTube, search YouTube for..., search the web for..., calibrate it, recenter and stop listening. Browser speech recognition may be unsupported, depend on an online service, or require another physical tap.
 
-1. Tap **Auto setup** at startup, or use **Settings → Auto setup** inside the headset. It recenters the workspace, restores a readable window size and asks the camera for 1080p. It preserves your saved IPD and eye-centre offsets. Menus and windows start at matching depths in both eyes for easier reading. Virtual 3D objects still use stereo. **Stereo panels** in Calibration restores stereo depth to the windows.
-2. Pinch and hold the **Drag** strip with your thumb and index finger, or touch and drag it. **Menu +** and **Menu −** resize the launcher. The lower bar's **Zoom +** enlarges the open window. Pinch apart with two hands or two touches on a grabbed window to resize it. Double-tap empty space to bring Apps back into view.
-3. If a calibration target still looks blurry with only one eye open, seat the phone flat and centred and adjust the headset's physical focus, if available. If each eye is sharp on its own but you see two targets together, adjust the eye-centre controls in **Calibrate headset**. Auto setup uses screen size and phone orientation. Your browser cannot measure the headset optics or focus the lenses.
+## 5. Real browsing in both lenses
+Static web pages cannot embed or render every other site, and cross-origin iframes cannot be read as WebGL video textures. Do not use reverse proxies to bypass these controls. The included companion uses a real, dedicated Chromium window on your own computer. It streams live images to the phone while the phone sends navigation, clicks and keyboard input.
 
-### Jarvis voice controls
+### Interactive desktop browser
+On Windows, Mac or Linux with Node.js 20+ and npm:
+1. Extract the project on the computer. Open Terminal or PowerShell in the companion folder.
+2. Run:
+   ```sh
+   npm install
+   npm run install-browser
+   npm start
+   ```
+3. A dedicated Chromium window opens. Open http://127.0.0.1:8765 in your regular desktop Chrome/Edge. Keep the terminal, relay page and Chromium open. The relay listens on loopback only.
+4. On the phone, enter VR, open Remote browser / cast, choose Enter code, type the 16-character code displayed on your computer using the headset keyboard, then Go.
+5. Approve your own phone on the desktop. Wait until the live view appears. A URL entered before pairing is queued and opened after approval.
+6. Select Address or YouTube inside VR; type the link or search and press Go. Tap or release a pinch on a webpage to click. Focus a form field, use Type into page and submit text; use Enter/Tab/Backspace and scroll controls. All controls provides navigation, reload, tabs and disconnect. These commands operate the real browser rather than navigating your phone away.
+7. Disconnect to stop access; Ctrl+C in Terminal shuts down the isolated Chromium. No AI API key, browser account or companion cloud server is required. The default PeerJS signaling service and public STUN are used; restrictive networks/NAT may prevent a connection. For best results use the same trusted Wi-Fi with both devices online. Screenshot streaming is about 10-12 FPS and **does not carry audio**.
 
-Tap **Enable Jarvis** and grant microphone access before mounting the phone. Look straight ahead and say **“Hey Jarvis, calibrate it.”** The same preset is available from **Auto setup** without a microphone. You can also say **“Hey Jarvis, open menu,” “zoom in,” “zoom out,” “bring my screen here,” “show alignment grid,”** or **“stop listening.”** Include the wake phrase for each command or pause briefly after saying **“Hey Jarvis.”** Browser speech support varies, and the browser may send microphone audio to its speech service. The page stops listening when it goes into the background. [Web Speech API guide](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API/Using_the_Web_Speech_API)
+The isolated desktop browser has a temporary profile by design. It is not the user's installed Chrome or Brave session. Third-party websites may require logins, block automated browsers, use DRM or demand additional permissions. Downloads are disabled. Avoid sensitive logins while screen sharing. Pair only with your device. No credentials are stored by the app; the content of the remote screen and input are transmitted to the approved receiver over WebRTC.
 
-## Landscape, YouTube and browsing
+### YouTube, cinema and other video with audio
+For smoother media playback with audio, open https://dhruvsaini7838.github.io/vision/cast.html on desktop Chrome/Edge. Pair using the new code and approve your device. Choose the screen/tab to share, select the browser tab playing YouTube and enable Share tab audio where offered. The player appears in both lenses. This is view-only, so use the desktop browser to choose/play videos. Click Sound on the phone once if needed; mobile autoplay restrictions can require a physical tap. DRM-protected video may appear black. Desktop screen capture audio support varies by operating system/browser.
 
-Allow screen rotation and turn the phone sideways. In headset mode the windows stay level while you look around. Open **Full menu → Level view** if you rotate the phone after launch. **Full menu** on the dock brings YouTube, Browser, Cast a tab, Local cinema and workspace tools into reach. **All apps** opens the paged launcher.
+### Phone only
+The original smartphone mode, browser iframe, YouTube embed and local video player remain available. Only sites allowing embedding will show inside the original iframe. For arbitrary phone browsing, explicitly choose external browser or the phone view; it is not stereoscopic and leaves the headset viewport. On entering Browser or YouTube from headset mode the new address keyboard stays inside VR rather than opening a native URL prompt. A computer is required for fully interactive websites in the two-eye workspace. There is no native Android/iOS APK included.
 
-- Say **“Hey Jarvis, open YouTube and place it in front of me.”** Choose **Video URL** to enter a link, then **Watch on phone** to play it with the YouTube controls. Choose **Return to headset** when finished.
-- Choose **Search YouTube** or say **“Hey Jarvis, search YouTube for guitar lessons.”** On the phone, tap **Open YouTube** to see the results.
-- Say **“Hey Jarvis, open browser.”** Select **Full browser**, enter a URL or search, then tap **Open in browser**. The regular mobile browser handles navigation, tabs and sign-in. Switch back to the SK Vision tab to resume.
-- To watch a browser tab **inside both lenses**, open [the cast page](cast.html) on your computer. Click **Start casting**, select your browser tab and enable tab audio if offered. On the phone choose **Full menu → Cast a tab → Enter code**, enter the four digits and press **Enter**. Select **Sound** on the receiving panel for audio. Navigate and play videos on the computer. Availability of captured audio and protected video depends on the browser and provider.
-- More voice commands include **“Hey Jarvis, open full menu,” “Hey Jarvis, cast a tab,” “Hey Jarvis, level the view,”** and **“Hey Jarvis, open local cinema.”**
+## 6. Environments and games
+Apps > Environments or Full menu > Environments:
+- Camera passthrough and original starfield
+- Midnight cinema: 3D auditorium with rows of seating
+- Orbital station: 3D structural frames, lights, stars and planet
+- Alpine retreat: procedural mountains, trees and deck
+- Ocean sanctuary: underwater rocks and animated fish
 
-## Calibrate your headset
+Apps > Games:
+- Hoop challenge: aim at ring and shoot, 60 seconds
+- Orbital explorer: target moving beacons, 60 seconds
+- Virtual racing: move horizontally to avoid traffic, three lives
+- Bowling: aim along the lane, knock down pins and clear ten for a bonus
+- Drums: four sound pads, matching the highlighted beat scores bonus points
+- Air hockey: steer paddle and strike against AI, first to seven
+- Original balloon pop remains available
 
-1. On the startup screen, choose **Calibrate headset** before mounting the phone. Set field of view and screen scale, then start with radial correction at zero.
-2. In headset mode, open **Settings → Alignment grid** for a live target. Use **Settings → Calibration** to adjust the display distance between eye targets, each eye’s horizontal offset, shared vertical alignment and radial correction. Adjust one setting at a time.
-3. Set virtual IPD in millimetres. This controls virtual scene depth. The separate display offsets align the centres of the rendered images to the lenses. Stop and recalibrate if the two images are difficult to fuse.
-4. Adjust camera crop, zoom and alignment while looking at a stationary reference. **Camera height** is a requested resolution and the phone chooses the closest supported mode. Use **Recenter** while looking straight ahead to arrange the workspace again.
-5. Adjust the window distance, keyboard size and distance, cursor size, pinch thresholds or tracking rate as needed. Changes are stored on the current browser origin. Use **Reset defaults** in either calibration view to restore them.
+These are original seated spatial **arcade panels** rendered in both lenses, not full room-scale 6DoF games. Use the same controls and Restart, Pause/Resume, Action, Enable sound, or Exit game. Sound on mobile requires a physical interaction or browser-supported audio unlock. Scores and best scores are local to the phone. All assets are procedural and original.
 
-## Controls
+## 7. Original features and limitations
+Original drawing, movable windows, 3D objects, saved positions, stock/weather/clock panels, local video and 360-degree video remain. Online embeds may be blocked by their providers. In VR, remote browsing is preferred, with explicit phone view retained. The project does not incorporate proprietary HyperMagic or HyperXR code or Wolvic's native browser engine; their concepts inform the navigation, dual-eye controls and immersive spaces. The phone has orientation tracking, not hardware-grade positional tracking, eye tracking, true stereoscopic camera passthrough or spatial anchors. A modern dedicated VR headset is substantially more capable.
 
-| Input | Action |
-| --- | --- |
-| Point with index finger | Move the cursor. |
-| Thumb and index pinch, then release | Select a control. Pinch an empty part of YouTube’s window to toggle playback. |
-| Double pinch an empty part of a window | Bring it forward or return it to its previous position. |
-| Hold and move a pinch | Move a window or rotate a 3D object. Release to drop it. |
-| Pinch with both hands and change the gap | Resize the window or object. The second pinch also lets you reposition a grabbed object. |
-| Hold a steady open palm | Open Apps. Hold a closed fist briefly to dismiss the launcher. |
-| Extend index and middle fingers, then move vertically | Scroll the phone menu or change headset menu pages. Scrolling an embedded page from the parent window requires same-origin access. Touch scrolling remains available in the phone view. |
-| Extend index and middle fingers, then swipe horizontally | Switch windows. |
-| Point steadily at a button | Select after the hand dwell. |
-| Aim your head at a button and wait | Select after the gaze dwell. Gaze uses phone rotation and the centre cursor. |
-| Tap either eye view or the phone UI | Activate a control. In headset mode, drag an empty part of a window to move it. |
+## 8. Tests
+Run `npm test` from the root for gesture, URL and voice parsing unit tests. The optional `npm run smoke` uses a locally installed Chromium/Chrome (set CHROME_PATH if needed) and a test-only loopback server that injects an inspection hook. The production site does not contain that hook. See TEST_REPORT.md for the tests actually run. Real phones, optical calibration, external speech recognition, live network casting, native browser availability and sustained thermal performance still need device testing.
 
-Use **Settings → Controls** to cycle Combined, Hands and Head. With motion available, Combined uses gaze when hand tracking has no active cursor. **Camera** releases or reopens the camera. **Passthrough** hides or shows the background while allowing hand tracking to remain active. **Reduced graphics** lowers the rendering resolution and limits inference frequency, and **Frame rate** shows a performance readout. One MediaPipe detector processes up to two hands locally with GPU-to-CPU fallback. The pinned Three.js, model and WebAssembly downloads require internet access.
-
-## Apps and media
-
-- **Browser and Maps** have a URL bar, built-in search providers, bookmarks, tabs and navigation history. **Type address** opens the virtual keyboard. **View on phone** opens the single live iframe for viewing, and **Open externally** handles sites that block embeds. Embedded-site navigation stays inside the iframe and can differ from the app’s own tab history.
-- **YouTube, Spotify and Markets** keep their service embeds in Smartphone Mode. In VR, their stereo windows expose native SK Vision controls and launch the actual embed via **Watch on phone** for YouTube or **View on phone** for the other apps. Use **Return to headset** to go back. YouTube URL input, transport and volume use the existing player integration. Provider permissions, connection, region, autoplay rules and user-activation requirements still apply.
-- **Local cinema** plays compatible files in a stereo window with the same movie frame in both eyes. It can also display monoscopic equirectangular 360° video around you. Choose the file with a finger tap if the browser requires one. **Cinema** darkens the background.
-- **Screen cast** displays a shared WebRTC video stream in either mode. Open `cast.html` in a desktop browser that supports screen sharing, select a screen or window and enter the four-digit code from the sender in SK Vision. PeerJS signalling and network reachability are required. Audio depends on sender and receiver browser capabilities.
-- **Keyboard** supports QWERTY, letters, numbers, symbols, case, arrows, delete and enter. It can target website, YouTube and cast fields. Press Enter to submit the targeted field. A physical keyboard also works in supported fields. Typed text is not sent to an analytics service. Navigated URLs, bookmarks and the restored workspace are kept locally.
-- **Air draw** uses a pinch and the index fingertip. Change colour and brush size, draw freehand or in lines, undo or clear. **Keep drawings** includes drawings in the locally saved workspace.
-- **Pop game**, **3D objects**, **Space**, **Clock**, **Weather**, **Snapshot** and the **Instagram**, **X** and **Netflix** handoffs are available from Apps. The headset snapshot captures its left-eye view. External sites and file actions may require a touch.
-- Window controls include size, distance, minimise, maximise and close. Use **Next window** or Apps to reopen a minimised window. **Save workspace** stores supported panel placement, 3D objects and content references on this device. Live streams, temporary files and embedded-page sessions are subject to browser and provider lifetime.
-
-## Browser and hardware limits
-
-The two eye cameras use off-axis stereo for virtual objects. App panels use matching views in the default reading mode, with stereo depth available in Calibration. One rear camera supplies the same real-world picture to both eyes, so real objects have no camera-derived binocular depth. Head movement is rotational. There is no translation or eye sensor input. Lens correction is a radial approximation that must be adjusted for the device and headset.
-
-Mobile browsers differ in orientation lock, immersive fullscreen, motion permission, storage, media decoding and iframe handling. Rotate manually when a browser cannot lock landscape. Protected or cross-origin frames use the phone handoff because their pixels are unavailable to the stereo renderer. Camera and tracking responsiveness depend on the device, lighting and lens alignment.
-
-## Deploy and verify
-
-Publish the contents of the inner SK-Vision repository directory with `index.html`, `cast.html`, the JavaScript modules and `.nojekyll` at the publishing root. In GitHub **Settings → Pages**, choose **Deploy from a branch**, the branch with these files and **/(root)**. Open the resulting HTTPS site. No build, backend or API keys are needed. For desktop development, serve the directory with any local static server and use the loopback URL. [GitHub Pages publishing guide](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
-
-Run `node tests/headset-smoke.mjs --live-hands` using Node.js 22 or later and Chrome. Set `CHROME_PATH` if Chrome is installed somewhere other than the default Windows path. The test starts a disposable loopback server and browser profile. It uses a synthetic video source and simulated input. It covers phone startup, switching to headset mode, recovery after camera denial, shared camera frames, stereo output and touch routing, keyboard, simulated hand and head input, saved calibration and real MediaPipe inference on synthetic frames.
-
-Physical verification still needs an iPhone or Android device in the SHINECON. Check both landscape orientations, camera visibility, alignment through both lenses, two real hands, release and re-entry, gaze selection, motion permission, playback and sustained frame rate. Confirm actual casting and provider playback with the intended devices and accounts.
+## Credits
+Original SK Vision: https://github.com/Sudhakaran7/SK-Vision
+Source fork: https://github.com/Dhruvsaini7838/vision
+Three.js and PeerJS: see the bundled license files under vendor/.

@@ -49,8 +49,8 @@ class Surface {
     this.observer.observe(panel.element,{subtree:true,attributes:true,childList:true,characterData:true});
   }
   paint() {
-    const {title,lines=[],rows=[],video,image}=this.describe(this.panel);
-    const w=960, rowH=80, mediaH=(video||image)?480:0, top=80+lines.length*40+mediaH;
+    const {title,lines=[],rows=[],video,image,canvas}=this.describe(this.panel);
+    const w=960, rowH=80, mediaH=(video||image||canvas)?480:0, top=80+lines.length*40+mediaH;
     const h=top+rows.length*rowH+16;
     if(this.canvas.width!==w || this.canvas.height!==h){this.texture.dispose();this.canvas.width=w;this.canvas.height=h;}
     const ctx=this.canvas.getContext('2d');
@@ -72,15 +72,16 @@ class Surface {
       this.regions.push({x,y,w:cell,h:rowH,el});
     }));
     this.texture.needsUpdate=true;this.width=w;this.height=h;
-    this.mediaMesh.visible=!!video;
-    if(video){
-      if(this.video!==video){
+    this.mediaBox=null;const source=video||canvas;this.mediaMesh.visible=!!source;
+    if(source){
+      if(this.video!==source){
         this.mediaMesh.material.map?.dispose();
-        const map=new T.VideoTexture(video);map.colorSpace=T.SRGBColorSpace;
-        this.mediaMesh.material.map=map;this.mediaMesh.material.needsUpdate=true;this.video=video;
+        const map=video?new T.VideoTexture(video):new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+        this.mediaMesh.material.map=map;this.mediaMesh.material.needsUpdate=true;this.video=source;
       }
-      const ar=video.videoWidth/(video.videoHeight||1)||16/9;
+      const ar=video?(video.videoWidth/(video.videoHeight||1)||16/9):canvas.width/canvas.height;
       const mw=Math.min(w-32,mediaH*ar), mh=mw/ar;
+      this.mediaBox={x:(w-mw)/2,y:top-(mediaH+mh)/2,w:mw,h:mh};
       this.mediaMesh.scale.set(mw/w,mh/h,1);
       this.mediaMesh.position.set(0,.5-(top-mediaH/2)/h,.001);
     }
@@ -90,6 +91,7 @@ class Surface {
     const p=this.panel,m=this.mesh;m.visible=!p.element.hidden;
     if(!m.visible)return;
     if(this.dirty)this.paint();
+    if(this.mediaMesh.visible&&this.video instanceof HTMLCanvasElement)this.mediaMesh.material.map.needsUpdate=true;
     m.position.copy(p.position);m.quaternion.copy(p.quaternion);
     const viewportHeight=2*p.position.length()*Math.tan(T.MathUtils.degToRad(camera.fov/2));
     const viewportWidth=viewportHeight*camera.aspect;
@@ -100,6 +102,7 @@ class Surface {
     m.scale.set(this.width*size,this.height*size,1);
     m.updateMatrixWorld();
   }
+  mediaAt(uv){const b=this.mediaBox;if(!b)return null;const x=(uv.x*this.width-b.x)/b.w,y=((1-uv.y)*this.height-b.y)/b.h;return x>=0&&x<=1&&y>=0&&y<=1?{x,y}:null}
   hit(uv){
     const x=uv.x*this.width,y=(1-uv.y)*this.height;
     return this.regions.find(r=>x>=r.x && y>=r.y && x<r.x+r.w && y<r.y+r.h)?.el;
@@ -134,7 +137,7 @@ export class Headset {
     const hits=this.ray.intersectObjects(this.meshes.filter(m=>m.visible),false);
     if(!hits.length)return null;
     const h0=hits[0],surface=h0.object.userData.surface;
-    return {panel:surface.panel,button:surface.hit(h0.uv),point:h0.point};
+    return {panel:surface.panel,button:surface.hit(h0.uv),media:surface.mediaAt(h0.uv),point:h0.point};
   }
   touch(x,y,w,h,eye=+(x>=w)){
     const [u,v]=eyeUV(x/w-eye,y/h,eye);
