@@ -7,11 +7,11 @@ const root=new URL('../',import.meta.url);
 const browser=await chromium.launch({headless:process.env.SKV_HEADLESS==='1',...(process.env.SKV_CHROME_PATH?{executablePath:process.env.SKV_CHROME_PATH}:{}),args:['--disable-sync','--disable-background-mode']});
 const ctx=await browser.newContext({viewport:{width:1280,height:720},acceptDownloads:false,permissions:[]});
 function managePage(p){p.on('dialog',d=>d.dismiss().catch(()=>{}));p.on('download',d=>d.cancel().catch(()=>{}))}
-let page=await ctx.newPage(),lastFrame=null,busy=false,commandChain=Promise.resolve();
+let page=await ctx.newPage(),relayPage=null,lastFrame=null,busy=false,commandChain=Promise.resolve();const pageIds=new WeakMap();let seq=0;const pageId=p=>{if(!p)return '';if(!pageIds.has(p))pageIds.set(p,String(++seq));return pageIds.get(p)};
 managePage(page);
 page.goto('https://www.google.com/',{waitUntil:'domcontentloaded',timeout:8000}).catch(()=>{});
-const tabs=()=>ctx.pages().filter(p=>!p.isClosed());
-function safeURL(value){const u=new URL(String(value));if(!['http:','https:'].includes(u.protocol)||u.username||u.password)throw Error('Only ordinary HTTP/HTTPS web pages are allowed');return u.href}
+const tabs=()=>ctx.pages().filter(p=>!p.isClosed()&&p!==relayPage);
+function safeURL(value){const u=new URL(String(value));if(!['http:','https:'].includes(u.protocol)||u.username||u.password||u.origin===origin)throw Error('Only ordinary HTTP/HTTPS web pages are allowed');return u.href}
 function xy(c){return [Math.round(Math.min(1,Math.max(0,Number(c.x)||0))*1279),Math.round(Math.min(1,Math.max(0,Number(c.y)||0))*719)]}
 async function command(c){
   if(!page||page.isClosed())page=tabs()[0]||await ctx.newPage();
@@ -40,10 +40,15 @@ const server=http.createServer(async(req,res)=>{
   const path=new URL(req.url,origin).pathname;
   if(files[path]&&req.method==='GET'){let [f,type]=files[path];try{const data=await readFile(new URL(f,root));res.writeHead(200,{'Content-Type':type});res.end(path==='/'?data.toString().replace('TOKEN_PLACEHOLDER',token):data)}catch{res.writeHead(404).end()}return}
   if(req.headers['x-vision-token']!==token||req.headers.origin&&req.headers.origin!==origin){res.writeHead(403).end();return}
-  if(path==='/frame'&&req.method==='GET'){if(!lastFrame){res.writeHead(204).end();return}res.writeHead(200,{'Content-Type':'image/jpeg','X-Vision-URL':encodeURIComponent((page?.url()||'').slice(0,2000))});res.end(lastFrame);return}
+  if(path==='/frame'&&req.method==='GET'){if(!lastFrame){res.writeHead(204).end();return}res.writeHead(200,{'Content-Type':'image/jpeg','X-Vision-URL':encodeURIComponent((page?.url()||'').slice(0,2000)),'X-Vision-Tab':pageId(page)});res.end(lastFrame);return}
   if(path==='/command'&&req.method==='POST'){try{let body='';for await(const chunk of req){body+=chunk;if(body.length>16000)throw Error('Request too large')}const c=JSON.parse(body);const result=commandChain.then(()=>command(c));commandChain=result.catch(()=>{});const out=await result;res.writeHead(200,{'Content-Type':'application/json'});res.end(JSON.stringify(out))}catch(e){res.writeHead(400,{'Content-Type':'application/json'});res.end(JSON.stringify({error:e.message}))}return}
   res.writeHead(404).end();
 });
-server.listen(port,host,()=>console.log('Open in desktop Chrome or Edge: '+origin+'\nKeep this terminal open. Ctrl+C stops the isolated browser.'));
+server.listen(port,host,async()=>{
+ console.log('Open the control tab at '+origin+'\nKeep this terminal open. Ctrl+C stops the isolated browser.');
+ if(process.env.SKV_HEADLESS!=='1'){
+  try{relayPage=await ctx.newPage();await relayPage.goto(origin);await relayPage.bringToFront()}catch(e){console.log('Open the relay manually in the dedicated Chromium browser:',e.message)}
+ }
+});
 async function stop(){clearInterval(capture);server.close();await browser.close();process.exit(0)}
 process.on('SIGINT',stop);process.on('SIGTERM',stop);browser.on('disconnected',()=>process.exit(0));

@@ -1,1 +1,10 @@
-{"name":"sk-vision-xr-workspace","version":"5.0.0","private":true,"type":"module","scripts":{"test":"node tests/unit.mjs","smoke":"node tests/headset-smoke.mjs"}}
+{
+  "name": "sk-vision-xr-workspace",
+  "version": "6.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node tests/unit.mjs && node tests/xr6.mjs",
+    "smoke": "node tests/headset-smoke.mjs"
+  }
+}

@@ -86,7 +86,7 @@ class Surface {
         const map=video?new T.VideoTexture(video):new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
         this.mediaMesh.material.map=map;this.mediaMesh.material.needsUpdate=true;this.video=source;
       }
-      const ar=video?(video.videoWidth/(video.videoHeight||1)||16/9):canvas.width/canvas.height;
+      const ar=video?((video.videoWidth/(video.videoHeight||1)||16/9)/(this.panel.userData.mediaStereo==='sbs'?2:1)):canvas.width/canvas.height;
       const mw=Math.min(w-32,mediaH*ar), mh=mw/ar;
       this.mediaBox={x:(w-mw)/2,y:top-(mediaH+mh)/2,w:mw,h:mh};
       this.mediaMesh.scale.set(mw/w,mh/h,1);
@@ -110,6 +110,7 @@ class Surface {
     m.scale.set(this.width*size,this.height*size,1);
     m.updateMatrixWorld();
   }
+  setEye(i){const map=this.mediaMesh.material.map;if(!map)return;if(this.panel.userData.mediaStereo==='sbs'&&this.mediaMesh.visible){map.repeat.set(.5,1);map.offset.set(i*.5,0)}else{map.repeat.set(1,1);map.offset.set(0,0)}}
   mediaAt(uv){const b=this.mediaBox;if(!b)return null;const x=(uv.x*this.width-b.x)/b.w,y=((1-uv.y)*this.height-b.y)/b.h;return x>=0&&x<=1&&y>=0&&y<=1?{x,y}:null}
   hit(uv){
     const x=uv.x*this.width,y=(1-uv.y)*this.height;
@@ -179,9 +180,10 @@ export class Headset {
     u.cameraBox.value.set(r.x/w,1-(r.y+r.height)/h,r.width/w,r.height/h);
     u.background.value=background;u.scale.value=s.scale;u.radial.value=s.distortion;u.grid.value=+grid;u.aspect.value=w/h;
     this.overlays[0].needsUpdate=true;if(background===2)this.overlays[2].needsUpdate=true;
+    const stereoMedia=this.surfaces.some(surface=>surface.mesh.visible&&surface.mediaMesh.visible&&surface.panel.userData.mediaStereo==='sbs');
     if(s.comfortView){
       this.group.matrix.identity();this.group.matrixWorldNeedsUpdate=true;this.group.updateMatrixWorld(true);
-      drawEffects(c,0);this.overlays[1].needsUpdate=true;gl.setRenderTarget(this.target);gl.render(this.scene,c);gl.setRenderTarget(null);
+      if(!stereoMedia){for(const surface of this.surfaces)surface.setEye(0);drawEffects(c,0);this.overlays[1].needsUpdate=true;gl.setRenderTarget(this.target);gl.render(this.scene,c);gl.setRenderTarget(null);}
     }
     for(const [i,eye] of [this.stereo.cameraL,this.stereo.cameraR].entries()){
       eye.matrixWorldInverse.copy(eye.matrixWorld).invert();eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();

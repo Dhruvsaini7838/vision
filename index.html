@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<title>SK Vision XR 5</title>
+<title>SK Vision XR 6</title>
 <style>
 /* VOICE: playful tech demo, Quest-like calm glass
    IDEA: a mixed-reality headset home screen living in your room
@@ -206,8 +206,8 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 </div>
 <div id="start">
   <div class="card">
-    <h1>SK <span>Vision XR 5</span></h1>
-    <p>Clearer two-eye view, accessible controls and immersive spaces.</p>
+    <h1>SK <span>Vision XR 6</span></h1>
+    <p>Immersive 3D games, cinema, realistic-inspired worlds and Jarvis commands.</p>
 
     <div class="mode-buttons"><button id="go" disabled><i class="phone-icon" aria-hidden="true"></i>Smartphone Mode<small>One full-screen view</small></button><button id="goVR" disabled><i class="visor-icon" aria-hidden="true"></i>VR Headset Mode<small>Comfort optics applied automatically</small></button></div>
     <label for="startSelection" class="control-label">Selection method</label>
@@ -234,15 +234,17 @@ body.watching #flatBar{bottom:2px;padding:3px}body.watching #flatBar button{min-
 <dialog id="voiceSetup">
   <form method="dialog">
     <h2>Jarvis voice controls</h2>
-    <p>Use your microphone for commands like “Hey Jarvis, calibrate it” or “Hey Jarvis, open menu.” Your browser may send audio to its speech recognition service.</p>
+    <p>Use your microphone for commands like “Hey Jarvis, calibrate it” or “Hey Jarvis, open menu.” Your browser may send audio to its speech recognition service. Enable before inserting the phone. If unavailable, open Jarvis / mic and use Type command or Commands.</p>
     <button id="jarvisConsent" type="button">Enable continuous listening</button><button id="jarvisPush" type="button">Push to talk (one command)</button>
     <button>Cancel</button>
   </form>
 </dialog>
 <input type="file" id="localFile" accept="video/*">
+<input type="file" id="panoramaFile" accept="image/*" hidden>
 <script src="./vendor/peerjs.min.js"></script>
 <script type="module">
-import('./app.js?v=5.0.0').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
+if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('./sw.js').catch(()=>{});
+import('./app.js?v=6.0.0').catch(e => { document.querySelector('#st').textContent = 'Renderer unavailable. Enable WebGL and check that all project files were uploaded. ' + e.message; });
 </script>
 </body>
 </html>

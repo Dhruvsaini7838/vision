@@ -20,7 +20,7 @@ const profile=await mkdtemp(path.join(tmpdir(),'skv-smoke-'));
 const chrome=process.env.CHROME_PATH || (process.platform==='win32'?'C:/Program Files/Google/Chrome/Application/chrome.exe':'/usr/bin/chromium');
 const hook=`
 window.probe={
- get active(){return active},get vr(){return vr},get world(){return world},get mode(){return mode},
+ get active(){return active},get vr(){return vr},get world(){return world},get mode(){return mode},get immersiveId(){return immersiveGame.id},get immersiveScore(){return immersiveGame.score},get immersiveRoot(){return !!immersiveGame.root},
  get title(){return titles.get(lastWindow)},get id(){return arcade.id},get score(){return arcade.score},
  get frame(){return prev},get cameraActive(){return !!cam.srcObject?.active},get fps(){return fps},get code(){return $('#castCode').value},
  get keyboard(){return !kb.element.hidden},get address(){return remoteAddr.value},get queued(){return queuedURL},
@@ -192,18 +192,27 @@ try{
   console.log('PASS: first tap arms, second selects, object close/clear, mocked Jarvis calibration');
   console.log('PASS: calibrated headset startup without camera and mocked voice permission');
   await js("probe.invoke('fullMenu')");await tap('webHere',1);
-  await until('probe.keyboard && probe.vr');
+  await until("probe.hub.startsWith('Browser') && probe.vr");await tap('remoteAddr',1);await until('probe.keyboard && probe.vr');
   assert.equal(await js("document.querySelector('#destination').open"),false);
   await js("probe.enterURL('bbc.co.uk')");assert.equal(await js('probe.queued'),'https://bbc.co.uk/');
   assert.equal(await js('probe.vr'),true);await js("probe.mockRemote();probe.invoke('remoteQueued')");assert.deepEqual(await js('probe.lastRemote'),{type:'navigate',url:'https://bbc.co.uk/'});
   await js("probe.invoke('remoteDown')");assert.deepEqual(await js('probe.lastRemote'),{type:'scroll',dy:520});
   console.log('PASS: real right-eye double tap opens VR keyboard; URL retained, paired navigation and scroll messages');
-  for(const id of ['cinema','station','mountain','underwater']){await js("probe.selectEnv('"+id+"')");await until("probe.world==='"+id+"'");const px=await js('probe.pixels()');assert.ok(px.left>10000&&px.right>10000,JSON.stringify(px));assert.equal(px.diff,0,JSON.stringify(px))}
-  console.log('PASS: all four environments render matching nonempty eye buffers');
+  for(const id of ['cinema','station','mountain','underwater','city','beach','aurora','zen','moon']){await js("probe.selectEnv('"+id+"')");await until("probe.world==='"+id+"'");const px=await js('probe.pixels()');assert.ok(px.left>10000&&px.right>10000,JSON.stringify(px));assert.equal(px.diff,0,JSON.stringify(px))}
+  console.log('PASS: nine environments render matching nonempty eye buffers');
   for(const id of ['hoop','orbit','race','bowling','drums','hockey']){await js("probe.selectGame('"+id+"')");await until("probe.id==='"+id+"' && probe.mode==='arcade'");const xy=await js('probe.clickMedia()');assert.ok(xy.every(Number.isFinite));await js('probe.setGame(.5,.27);probe.tickGame(20)');if(id==='hoop')assert.equal(await js('probe.score'),3);if(id==='drums')assert.ok(await js('probe.score')>=1)}
   console.log('PASS: six loaded arcade games with rendered interactive canvas; hoop/drum scoring');
   await js("probe.selectGame('drums')");const xy=await js('probe.clickMedia()');await send('Input.dispatchMouseEvent',{type:'mousePressed',x:xy[0],y:xy[1],button:'left',clickCount:1});await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:xy[0],y:xy[1],button:'left',clickCount:1});assert.ok(await js('probe.score')>=1);console.log('PASS: actual headset canvas tap scores in Drums');
-  await js("probe.invoke('arcadeExit');probe.invoke('headset')");assert.equal(await js('probe.vr'),false);
+  await js("probe.invoke('arcadeExit')");
+  for(const id of ['neon','orbital','ocean','rhythm','bowling3d','hoop3d','hockey3d','mystery']){
+    await js("probe.invoke('immersiveStart',{id:'"+id+"'})");
+    assert.equal(await js('probe.immersiveId'),id);assert.equal(await js('probe.mode'),'immersiveGame');
+    await js('for(let i=0;i<3;i++)window.stepFrame()');
+    const px=await js('probe.pixels()');assert.ok(px.left>10000&&px.right>10000,JSON.stringify(px));
+    await js("probe.invoke('immersiveAction');probe.invoke('immersiveExit')");assert.equal(await js('probe.immersiveRoot'),false);
+  }
+  console.log('PASS: eight immersive games launch, render in both eyes, accept action and cleanly exit');
+  await js("probe.invoke('headset')");assert.equal(await js('probe.vr'),false);
   const exceptions=errors.filter(e=>!/(ERR_|Failed to load resource|WebGL:|THREE.WebGLRenderer)/i.test(e));assert.deepEqual(exceptions,[]);
   console.log('PASS: headset exits explicitly; no uncaught app exceptions');
   await send('Page.reload');await until('window.probe&&!document.querySelector("#goVR").disabled');await js("document.querySelector('#goVR').click()");await until('probe.active&&probe.vr&&probe.cameraActive');console.log('PASS: VR startup with a synthetic rear camera');

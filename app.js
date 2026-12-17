@@ -1,11 +1,13 @@
-import {PinchGate,AirDoubleGate,indexStraightness} from './gestures.js?v=5.0.0';
-import {TapSelector,PointHoldGate,PlacementGate} from './selection.js?v=5.0.0';
-import {createEnvironments,ENVIRONMENTS} from './environments.js';
+import {PinchGate,AirDoubleGate,indexStraightness} from './gestures.js?v=6.0.0';
+import {TapSelector,PointHoldGate,PlacementGate} from './selection.js?v=6.0.0';
+import {createEnvironments,ENVIRONMENTS} from './environments.js?v=6.0.0';
 import {Arcade,GAMES} from './arcade.js';
+import {ImmersiveGames,IMMERSIVE_GAMES} from './immersive-games.js?v=6.0.0';
+import {safeHTTPS,youtubeId,resolvePeerTube,wikiSearch,textPages,searchPeerTube} from './media-sources.js?v=6.0.0';
 import {RemoteReceiver,destinationURL} from './remote.js';
-import {Headset} from './headset.js?v=5.0.0';
-import {setupJarvis} from './voice.js?v=5.0.0';
-import {controls,settings,adjust,resetCalibration,applyReadabilityPreset,prepareComfortStartup,setupCalibration,cameraRect} from './calibration.js?v=5.0.0';
+import {Headset} from './headset.js?v=6.0.0';
+import {setupJarvis} from './voice.js?v=6.0.0';
+import {controls,settings,adjust,resetCalibration,applyReadabilityPreset,prepareComfortStartup,setupCalibration,cameraRect} from './calibration.js?v=6.0.0';
 import {setupBrowser,setupKeyboard,button} from './workspace-tools.js';
 import * as THREE from 'three';
 import {CSS3DRenderer, CSS3DObject} from 'three/addons/renderers/CSS3DRenderer.js';
@@ -14,6 +16,7 @@ const $ = s => document.querySelector(s);
 const cam = $('#cam'), env = $('#env'), hc = $('#hands'), fxc = $('#fx');
 const hx = hc.getContext('2d'), ex = env.getContext('2d'), fx = fxc.getContext('2d');
 let vr=false, headset=null, active=false, passthrough=true, grid=false, economical=false, stats=false;
+let graphicsMode='auto';try{graphicsMode=localStorage.getItem('skv-graphics')||'auto'}catch{};if(!['auto','performance','balanced','ultra'].includes(graphicsMode))graphicsMode='auto';
 let inputMode='head',selectionMode='double', renderScale=1, renderMax=1, renderMin=1, effectCamera=null, cinema=false;
 let W = innerWidth, H = innerHeight;
 const DPR = Math.min(devicePixelRatio || 1, 2);
@@ -26,10 +29,10 @@ const pointHold=new PointHoldGate(),moveCancelHold=new PointHoldGate();let moveS
 /* ---------- renderers: CSS3D for screens, WebGL for 3D objects ---------- */
 const camera = new THREE.PerspectiveCamera(66, W / H, 1, 20000);
 const scene = new THREE.Scene(), glScene = new THREE.Scene();
-const environments=createEnvironments(THREE,glScene);
+const environments=createEnvironments(THREE,glScene);environments.setQuality(graphicsMode);
 const css = new CSS3DRenderer(); $('#world').appendChild(css.domElement);
 const gl = new THREE.WebGLRenderer({canvas: $('#gl'), alpha: true, antialias: true});
-gl.setPixelRatio(DPR); gl.setClearColor(0x000000, 0);
+gl.setPixelRatio(DPR); gl.outputColorSpace=THREE.SRGBColorSpace; gl.setClearColor(0x000000, 0);
 glScene.add(new THREE.HemisphereLight(0xffffff, 0x445566, 1.6));
 const sun = new THREE.DirectionalLight(0xffffff, 2.2); sun.position.set(800, 1600, 900); glScene.add(sun);
 function resize(){
@@ -184,7 +187,7 @@ const remote=new RemoteReceiver(castV,t=>{psSt(t);if(castV.srcObject)paintCastOn
 let paintingCast=false;
 function paintCastOnce(){if(!paintingCast){paintingCast=true;paintCast()}}
 function castConnect(code){front(ps);remote.connect(code)}
-function psSound(){ const v = castV; if (!v.srcObject) return false; v.muted = false; v.volume = 1; v.play().catch(() => {}); q(ps, '.psSnd').textContent = '🔊 On'; return true; }
+function psSound(){ const v = castV; if (!v.srcObject) return false; v.muted = false; v.volume = 1; v.play().catch(() => toast('Sound needs a physical phone tap')); q(ps, '.psSnd').textContent = '🔊 On'; return true; }
 const SYMS = [['Apple', 'NASDAQ:AAPL'], ['Nvidia', 'NASDAQ:NVDA'], ['Tesla', 'NASDAQ:TSLA'], ['Bitcoin', 'BITSTAMP:BTCUSD'], ['Ethereum', 'BITSTAMP:ETHUSD'], ['USD/INR', 'FX_IDC:USDINR'], ['Gold', 'TVC:GOLD'], ['Crude oil', 'TVC:USOIL']];
 const INDIA = [['NIFTY 50', 'NSE:NIFTY'], ['Bank Nifty', 'NSE:BANKNIFTY'], ['Reliance', 'NSE:RELIANCE'], ['TCS', 'NSE:TCS'], ['HDFC Bank', 'NSE:HDFCBANK']];
 const stocks = makePanel(`
@@ -284,32 +287,28 @@ async function loadWeather(){
 }
 
 /* ---------- YouTube via the embed's postMessage API ---------- */
-let ytState = -1, ytTime = 0, muted = true;
+let ytState = -1, ytTime = 0, muted = true, ytError='';
 const yt = () => q(vid, '.yt');
 function ytCmd(func, args = []){ yt().contentWindow && yt().contentWindow.postMessage(JSON.stringify({event: 'command', func, args}), '*'); }
 let ytId = '';
 function loadYT(id){
-  ytId = id; const f = yt(); muted = true; ytState = -1; ytTime = 0;
+  ytId = id; ytError='';const f = yt(); muted = true; ytState = -1; ytTime = 0;
   const origin = location.origin && location.origin !== 'null' ? '&origin=' + encodeURIComponent(location.origin) : '';
-  f.onload = () => f.contentWindow.postMessage(JSON.stringify({event: 'listening', id: 1, channel: 'widget'}), '*');
+  f.onload = () => {f.contentWindow.postMessage(JSON.stringify({event:'listening',id:1,channel:'widget'}),'https://www.youtube.com');for(const event of ['onError','onAutoplayBlocked','onStateChange'])ytCmd('addEventListener',[event])};
   f.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&playsinline=1&rel=0&mute=1${origin}`;
   syncBtns();
 }
 addEventListener('message', e => {
   if (e.origin!=='https://www.youtube.com' || e.source!==yt().contentWindow) return;
   let d; try { d = JSON.parse(e.data); } catch { return; }
-  const i = d && d.info; if (!i || typeof i !== 'object') return;
+  if(d?.event==='onError'){ytError='YouTube error '+d.info+' · Try another video or desktop casting.';toast(ytError);return}if(d?.event==='onAutoplayBlocked'){ytError='Playback needs a physical tap on the official player.';toast(ytError);return}const i = d && d.info; if (!i || typeof i !== 'object') return;
   if ('playerState' in i) ytState = i.playerState;
   if ('currentTime' in i) ytTime = i.currentTime;
   if ('muted' in i) muted = i.muted;
   syncBtns();
 });
 function syncBtns(){ q(vid, '.playB').textContent = ytState === 1 ? 'Pause' : 'Play'; q(vid, '.muteB').textContent = muted ? 'Sound on' : 'Mute'; }
-function parseId(s){
-  s = (s || '').trim();
-  const m = s.match(/(?:v=|youtu\.be\/|shorts\/|embed\/|live\/)([\w-]{11})/);
-  return m ? m[1] : (/^[\w-]{11}$/.test(s) ? s : null);
-}
+function parseId(s){return youtubeId(s)}
 
 /* ---------- space world ---------- */
 let world = 'room', showSkel = true;
@@ -403,6 +402,7 @@ function setMode(m){
   if(moveState)finishMove(false);
   if (mode === 'game' && m !== 'game') endGame();
   if(mode==='arcade'&&m!=='arcade'){arcadePanel.element.hidden=true;arcade.paused=true;}
+  if(mode==='immersiveGame'&&m!=='immersiveGame'){immersiveGame.clear();gameHud.element.hidden=true;if(savedGameWorld){setWorld(savedGameWorld);savedGameWorld=null}if(savedGamePanels){for(const p of savedGamePanels)if(p!==gameHud)p.element.hidden=false;savedGamePanels=null}}
   if(vr)hub.element.hidden=true;
   mode = m; if(vr){refreshDock();arrangeDock()} $('#drawBar').hidden = m !== 'draw'; $('#gameBar').hidden = m !== 'game';
   toggleMenu(false);
@@ -570,7 +570,7 @@ const acts = {
   recenter: () => { sensorOrigin=null;homeYaw=yawOf(flatFwd());layout();arrangeDock(); objects.forEach((o, i) => o.position.copy(flatFwd().applyAxisAngle(UP, (i - (objects.length - 1) / 2) * .35)).multiplyScalar(900)); toast('Moved everything in front of you'); },
   skel: e => { showSkel = !showSkel; e.textContent = showSkel ? 'Hide hands' : 'Show hands'; },
   wx: e => { wx.element.hidden = !wx.element.hidden; e.textContent = wx.element.hidden ? 'Show weather' : 'Hide weather'; },
-  load: () => { const id = parseId($('#url').value); if (!id) return toast('That does not look like a YouTube link'); loadYT(id); toggleMenu(false); toast('Loaded. Pinch Play, then tap Unmute on the video once for sound'); },
+  load: () => { const id = parseId($('#url').value); if (!id) return toast('That does not look like a YouTube link'); loadYT(id); toggleMenu(false); toast('Video link ready. Select Watch on phone or cast the tab for both eyes.'); },
   draw: () => { setMode('draw'); toast('Pinch and move to draw. Hand closer = nearer'); },
   game: () => startGame(),
   obj: () => openHub('Objects'),
@@ -935,7 +935,7 @@ function saveLayout(){
 function restoreLayout(){
   homeYaw = yawOf(flatFwd());
   let L = null; try { L = JSON.parse(localStorage.getItem(LKEY) || 'null'); } catch {}
-  if (!L){ layout(); toast('Pinch Play to start, then tap 🔊 (bottom left) for sound'); return false; }
+  if (!L){ layout(); toast('Welcome. Open Home for games, environments or media.'); return false; }
   for (const [k, v] of Object.entries(L.panels || {})){
     const o = NAMED[k]; if (!o || !v.p) continue;
     o.userData.viewZoom=THREE.MathUtils.clamp(v.viewZoom||1,.6,2);o.scale.setScalar(THREE.MathUtils.clamp(v.scale || 1,.4,2));o.userData.visitedInVR=true;o.userData.dist = v.d || o.userData.dist; o.position.copy(abs(v.p)); o.lookAt(0, 0, 0); o.element.hidden = !!v.h;o.userData.minimised=!!v.min;
@@ -1048,6 +1048,26 @@ arcadePanel.element.hidden=true;titles.set(arcadePanel,'Spatial arcade');
 const arcadeCanvas=q(arcadePanel,'canvas');
 let arcadeStatus='';
 const arcade=new Arcade(arcadeCanvas,t=>{arcadeStatus=t;arcadePanel.element.dispatchEvent(new Event('surfacechange'))});
+const gameHud=makePanel('<h2>Immersive games</h2><p class="status"></p><p class="hint"></p><div class="bar"></div>',720,'gamehud',1300);
+gameHud.element.hidden=true;gameHud.userData.fit=[.83,.31];gameHud.userData.priority=2;titles.set(gameHud,'Immersive game');
+q(gameHud,'.bar').append(button('immersiveAction','Action'),button('immersivePause','Pause / resume'),button('immersiveRestart','Restart'),button('immersiveAudio','Sound'),button('immersiveExit','Exit game'));
+let savedGameWorld=null,savedGamePanels=null,gameStatus='',gameHint='';const gameHold=new PointHoldGate();let gameAim=null;
+const immersiveGame=new ImmersiveGames(THREE,glScene,camera,(title,status,hint)=>{titles.set(gameHud,title);q(gameHud,'h2').textContent=title;q(gameHud,'.status').textContent=status;q(gameHud,'.hint').textContent=hint;gameStatus=status;gameHint=hint;gameHud.element.dispatchEvent(new Event('surfacechange'))});
+function startImmersive(id){
+ const game=IMMERSIVE_GAMES.find(g=>g[0]===id);if(!game)return;
+ if(mode==='immersiveGame')immersiveGame.clear();else{setMode('immersiveGame');savedGameWorld=world;savedGamePanels=panels.filter(p=>!p.element.hidden&&p!==hub&&p!==dock&&p!==gameHud)}
+ cinema=false;stopSphere();video.pause();ytCmd('pauseVideo');setWorld(game[3]);for(const p of panels)if(p!==dock&&p!==gameHud)p.element.hidden=true;
+ immersiveGame.start(id);gameHold.reset();gameAim=null;gameHud.element.hidden=false;place(gameHud,rayDir(W/2,H*.15),gameHud.userData.dist);lastWindow=gameHud;refreshDock();toast(game[2]);
+}
+const reader=makePanel('<h2>Wikipedia Reader</h2><p class="readerBody" style="white-space:pre-line;font-size:24px;line-height:1.5"></p><div class="bar"></div>',850,'reader',1400);
+reader.element.hidden=true;titles.set(reader,'Wikipedia Reader');reader.userData.fit=[.95,.86];
+let readerResults=[],readerIndex=0,readerPage=0,readerLines=['Search Wikipedia for a topic.'],readerToken=0;
+const readerField=document.createElement('input');readerField.type='text';
+function drawReader(){const result=readerResults[readerIndex];if(result){const pages=textPages(result.text);readerPage=Math.max(0,Math.min(pages.length-1,readerPage));readerLines=[result.title+' · result '+(readerIndex+1)+'/'+readerResults.length+' · page '+(readerPage+1)+'/'+pages.length,...pages[readerPage]]}
+ q(reader,'.readerBody').textContent=readerLines.join('\n');reader.element.dispatchEvent(new Event('surfacechange'))}
+q(reader,'.bar').append(button('wikiSearch','Search topic'),button('wikiPrev','Previous page'),button('wikiNext','Next page'),button('wikiResult','Next result'),button('wikiOpen','Open original'),button('windowClose','Close'));
+async function searchWiki(value){let token=++readerToken;readerResults=[];readerLines=['Searching Wikipedia…'];drawReader();front(reader);try{const results=await wikiSearch(value);if(token!==readerToken)return;readerResults=results;readerIndex=readerPage=0;readerLines=['No matching articles.'];drawReader()}catch(e){if(token===readerToken){readerLines=['Reader unavailable. Check connection and try again.'];drawReader()}}}
+
 q(arcadePanel,'.bar').append(button('arcadeRestart','Restart'),button('arcadePause','Pause / resume'),button('arcadeAudio','Enable sound'),button('arcadeShoot','Action'),button('arcadeMenu','Games'),button('arcadeExit','Exit game'));
 function mediaHit(x,y){if(!vr)return null;const h=headset.hit(x,y,W,H);return h?.media?{panel:h.panel,...h.media}:null}
 function mediaAction(h){if(h.panel===ps){if(!remote.send('click',{x:h.x,y:h.y}))toast('View-only cast or no browser connected')}else if(h.panel===arcadePanel)arcade.click(h.x,h.y)}
@@ -1065,24 +1085,33 @@ function remoteAddress(mode='web',value=''){remoteAddr.value=value;edit(remoteAd
 const remoteBar=document.createElement('div');remoteBar.className='bar';ps.element.append(remoteBar);remoteBar.append(button('remoteControls','All controls'));
 for(const [a,l] of [['remoteAddr','Address'],['remoteYT','YouTube'],['remoteText','Type into page'],['remoteEnter','Enter'],['remoteBackspace','Backspace'],['remoteTab','Tab'],['remoteBack','Back'],['remoteForward','Forward'],['remoteReload','Reload'],['remoteUp','Scroll up'],['remoteDown','Scroll down'],['remoteNew','New tab'],['remoteNext','Next tab'],['remoteCloseTab','Close tab'],['remoteQueued','Open saved address'],['remoteDisconnect','Disconnect']])remoteBar.append(button(a,l));
 const video=q(media,'video');
+video.crossOrigin='anonymous';
+const mediaField=document.createElement('input');mediaField.type='text';let mediaRequest=0,lastMediaName='';
+let ptInstance='https://peertube.cpy.re',ptResults=[],ptStatus='Search public videos on a PeerTube server',ptRequest=0;const ptField=document.createElement('input');ptField.type='text';const ptHost=document.createElement('input');ptHost.type='text';
+async function findPeerTube(term){const token=++ptRequest;ptResults=[];ptStatus='Searching '+ptInstance;openHub('PeerTube results');try{const results=await searchPeerTube(ptInstance,term);if(token!==ptRequest)return;ptResults=results;ptStatus=results.length?'Select a video from '+ptInstance:'No public results. Change instance and try again.'}catch(e){if(token!==ptRequest)return;ptStatus=e.message}if(hubTab==='PeerTube results')renderHub()}
+
 const mediaBar=q(media,'.bar');
-mediaBar.append(button('chooseVideo','Choose video'),button('localPlay','Play / pause'),button('spherical','360° view'),button('cinema','Dark room'));
-let sphere=null,localUrl=null,volume=80;
-function stopSphere(){if(sphere)sphere.visible=false;showMedia360=false}
+mediaBar.append(button('chooseVideo','Choose file'),button('mediaURL','Video URL'),button('peerTube','PeerTube link'),button('localPlay','Play / pause'),button('seekBack','−10 sec'),button('seekAhead','+10 sec'),button('mediaMute','Mute / sound'),button('spherical','360° view'),button('hemisphere','180° view'),button('stereoMovie','3D SBS'),button('cinema','Cinema room'));
+async function onlineMedia(value,peer=false){const token=++mediaRequest;let u=safeHTTPS(value);let title='Internet video';if(peer){toast('Checking PeerTube stream…');try{const resolved=await resolvePeerTube(value);if(token!==mediaRequest)return;u=safeHTTPS(resolved.url);title=resolved.title;if(resolved.hls&&!video.canPlayType('application/vnd.apple.mpegurl'))return toast('This browser needs a compatible MP4 stream. Try another video.')}catch(e){if(token===mediaRequest)toast(e.message);return}}
+ if(!u||token!==mediaRequest)return toast('Enter a public HTTPS video link');stopSphere();video.pause();if(localUrl){URL.revokeObjectURL(localUrl);localUrl=null}video.crossOrigin='anonymous';video.src=u.href;lastMediaName=title;front(media);video.play().catch(()=>toast('Select Play or physically tap the player. Source must allow cross-origin playback.'))}
+
+let sphere=null,sphere180=false,localUrl=null,volume=80;
+function stopSphere(){if(sphere)sphere.visible=false;if(showMedia360)environments.set(world);showMedia360=false}
 $('#localFile').onchange=e=>{
-  const file=e.target.files[0];if(!file)return;
+  const file=e.target.files[0];if(!file)return;++mediaRequest;lastMediaName=file.name;
   video.pause();if(localUrl)URL.revokeObjectURL(localUrl);localUrl=URL.createObjectURL(file);
   video.src=localUrl;video.play().catch(()=>toast('Select Play to start'));front(media);e.target.value='';
 };
 video.onloadedmetadata=()=>media.element.dispatchEvent(new Event('surfacechange'));
-video.onerror=()=>toast('This browser cannot decode that video');
+video.onerror=()=>{toast('Video unavailable: check format, URL and cross-origin permissions');media.element.dispatchEvent(new Event('surfacechange'))};
+$('#panoramaFile').onchange=e=>{const f=e.target.files[0];if(!f)return;const url=URL.createObjectURL(f),im=new Image();im.onload=()=>{if(im.width/im.height<1.75||im.width/im.height>2.25){toast('Choose a 2:1 equirectangular panorama');URL.revokeObjectURL(url);return}const max=gl.capabilities.maxTextureSize;let image=im;if(im.width>Math.min(4096,max)){const c=document.createElement('canvas');c.width=Math.min(4096,max);c.height=Math.round(im.height*c.width/im.width);c.getContext('2d').drawImage(im,0,0,c.width,c.height);image=c}environments.setPanorama(image);setWorld('panorama');URL.revokeObjectURL(url);hub.element.hidden=true};im.onerror=()=>{URL.revokeObjectURL(url);toast('Could not open panorama')};im.src=url;e.target.value=''};
 const captions=p=>p===hub?q(hub,'h2').textContent:titles.get(p)||'Window';
 const edit=setupKeyboard(kb,acts,front,()=>vr,t=>{kText=t});
 browserTools=setupBrowser(web,acts,front,edit,toast);
-q(web,'.wtip').textContent='If the page is blank, use Open externally.';
+q(web,'.wtip').textContent='Some websites block embeds. Use Open externally or the remote browser.';
 q(ps,'.psSt').textContent='Open desktop companion for interactive browsing, or cast.html for view-only video and sound. Pair with the 16-character code.';
 q(web,'.wbar').prepend(button('browserSite','Full browser'),button('psHere','Cast a tab'));
-q(vid,'.bar').prepend(button('watchPhone','Watch on phone'),button('youtubeSite','Search YouTube'),button('psHere','Cast a tab'));
+q(vid,'.bar').prepend(button('watchPhone','Watch on phone'),button('youtubeSite','Search remote'),button('videoURL','Enter YouTube link'),button('psHere','Cast a tab'),button('mediaHub','Media options'));
 q(vid,'.bar').append(button('videoURL','Video URL'),button('cinema','Cinema'),button('volumeDown','Vol −'),button('volumeUp','Vol +'));
 const embedPanels=[vid,web,sp,stocks];
 for(const p of embedPanels) {
@@ -1140,7 +1169,7 @@ function renderHub(){
   const bar=q(hub,'.bar');
   const items=[];
   if(hubTab==='Home'){
-    for(const [a,l,i] of [['calHub','Calibrate','OPTICS'],['input','Controls','SETUP'],['arcadeMenu','Games','PLAY'],['environments','Environments','WORLD'],['webHere','Browser','WEB'],['objectMenu','3D objects','3D'],['windowManager','Windows','APPS'],['ytHere','YouTube','PLAY'],['local','Local cinema','FILM'],['quick','Settings','SETUP'],['launcher','All apps','APPS'],['voiceMenu','Jarvis / mic','SETUP'],['remoteOpen','Remote browser','LINK'],['closeActive','Close active','CLOSE'],['clearScene','Clear scene','RESET']])items.push(button(a,l,{icon:i}));
+    for(const [a,l,i] of [['calHub','Calibrate','OPTICS'],['input','Controls','SETUP'],['arcadeMenu','Games','PLAY'],['environments','Environments','WORLD'],['webHere','Browser','WEB'],['objectMenu','3D objects','3D'],['windowManager','Windows','APPS'],['ytHere','YouTube','PLAY'],['local','Local cinema','FILM'],['quick','Settings','SETUP'],['launcher','All apps','APPS'],['voiceMenu','Jarvis / mic','SETUP'],['remoteOpen','Remote browser','LINK'],['mediaHub','Media hub','FILM'],['graphics','Graphics','SETUP'],['closeActive','Close active','CLOSE'],['clearScene','Clear scene','RESET']])items.push(button(a,l,{icon:i}));
   } else if(hubTab==='Windows'){
     const list=panels.filter(p=>p!==hub&&p!==dock&&(!p.element.hidden||p.userData.minimised));
     if(!list.length)items.push(button('launcher','Open an app'));
@@ -1149,10 +1178,17 @@ function renderHub(){
     items.push(button('addObj','Add object'),button('removeObj','Remove last / selected'),button('clearObjects','Remove ALL objects'));
     for(const [i,m] of MAKERS.entries())items.push(button('spawnObject',m[0],{id:String(i)}));
   } else if(hubTab==='Voice'){
-    items.push(button('voiceListen','Start mic'),button('voicePush','One command'),button('voiceStop','Stop mic'),button('autoSetup','Calibrate now'),button('recenter','Recenter'),button('clearScene','Clear scene'));
+    items.push(button('voiceListen','Start mic'),button('voicePush','One command'),button('voiceStop','Stop mic'),button('voiceTyped','Type command'),button('voiceHelp','Commands'),button('voiceLang','Voice language'),button('voiceFeedback',jarvis.speaking?'Voice replies on':'Voice replies off'),button('autoSetup','Calibrate now'),button('recenter','Recenter'),button('clearScene','Clear scene'));
   } else if(hubTab==='Environments'){for(const [id,name] of ENVIRONMENTS)items.push(button('envSelect',name,{id}));}
+  else if(hubTab==='Media'){items.push(button('videoURL','YouTube link'),button('ytDirectSearch','YouTube search'),button('ytSearchPhone','Open search on phone'),button('watchPhone','Official player (phone)'),button('remoteOpen','Desktop cast + audio'),button('local','Local cinema'),button('mediaURL','Direct video URL'),button('peerTube','PeerTube video'),button('peerSearch','PeerTube search'),button('environments','Cinema environments'))}
+  else if(hubTab==='PeerTube results'){items.push(button('peerSearch','Search videos'),button('peerInstance','Change instance'));for(const [i,result] of ptResults.entries())items.push(button('peerPlay',result.name,{id:String(i)}));}
+  else if(hubTab==='Browser'){items.push(button('wikiOpenReader','Wikipedia reader (VR)'),button('localAddress','Open embed (phone view)'),button('remoteAddr','Full remote browser'),button('remoteOpen','Pair your computer'),button('externalBrowser','External browser (phone)'),button('mediaHub','Media'))}
+  else if(hubTab==='Graphics'){for(const [id,name] of [['auto','Automatic'],['performance','Performance'],['balanced','Balanced'],['ultra','Ultra']]){const b=button('qualityMode',name,{id});b.classList.toggle('sel',graphicsMode===id);items.push(b)}}
+  else if(hubTab==='Voice commands'){for(const [id,name] of [['calibrate','Calibrate'],['open menu','Home'],['open games','Games'],['open youtube','YouTube'],['open browser','Browser'],['open mountain lodge','Mountain lodge'],['play neon drift','Neon Drift'],['recenter','Recenter'],['pause video','Pause video'],['exit game','Exit game']])items.push(button('voiceQuick',name,{id}));items.push(button('voiceTyped','Type any command'))}
+  else if(hubTab==='Voice language'){for(const [id,name] of [['en-GB','English UK'],['en-US','English US'],['en-IN','English India']])items.push(button('voiceLocale',name,{id}));}
+
   else if(hubTab==='Browser controls'){for(const b of remoteBar.querySelectorAll('button'))items.push(button(b.dataset.act,b.textContent));items.push(button('remoteOpen','Return to browser'));}
-  else if(hubTab==='Games'){for(const [id,name] of GAMES)items.push(button('arcadeStart',name,{id}));items.push(button('game','Original balloon pop'));}
+  else if(hubTab==='Games'){for(const [id,name] of IMMERSIVE_GAMES)items.push(button('immersiveStart',name,{id}));items.push(button('classicGames','Classic arcade'));}else if(hubTab==='Classic arcade'){for(const [id,name] of GAMES)items.push(button('arcadeStart',name,{id}));items.push(button('game','Original balloon pop'));}
   else if(hubTab==='Full menu'){
     for(const [act,label] of [
       ['ytHere','YouTube'],['webHere','Browser'],['psHere','Remote browser / cast'],['local','Local cinema'],['environments','Environments'],['arcadeMenu','Games'],
@@ -1175,7 +1211,7 @@ function renderHub(){
   } else {
     items.push(button('launcher','Apps'),button('recenter','Recenter'),button('headset',vr?'Exit VR':'Enter VR'),button('handsToggle','Tracking '+(handsPaused?'off':'on')),
       button('pass','Passthrough '+(passthrough?'on':'off')),button('autoSetup','Auto setup'),button('voice',jarvis.enabled?'Stop Jarvis':'Enable Jarvis'),button('cameraPower','Camera '+(cam.srcObject?.active?'on':'off')),button('input','Control method'),button('calHub','Calibration'),
-      button('performance','Reduced graphics '+(economical?'on':'off')),button('perfStats','Frame rate '+(stats?'on':'off')),
+      button('graphics','Graphics '+graphicsMode),button('perfStats','Frame rate '+(stats?'on':'off')),
       button('volumeDown','Volume −'),button('volumeUp','Volume +'),button('grid','Alignment grid '+(grid?'on':'off')),
       button('resetLayout','Reset windows'),button('saveNow','Save workspace'),button('nextWindow','Next window'),
       button('castInput','Cast code'),button('brush','Brush ×'+brush),button('saveDraw','Save drawings '+(keepDraw?'on':'off')));
@@ -1202,6 +1238,7 @@ function refreshDock(){
   if(mode==='draw')bar.append(button('drawColor','Colour'),button('brush','Brush ×'+brush),button('undo','Undo'),button('clearDraw','Clear'),button('penMode',penLine?'Line':'Free'),button('exitMode','Done'));
   if(mode==='game')bar.append(button('exitMode','End game'));
   if(mode==='arcade')bar.append(button('arcadeShoot','Action'),button('arcadeExit','Exit game'));
+  if(mode==='immersiveGame')bar.append(button('immersiveAction','Action'),button('immersiveExit','Exit game'));
 }
 function setInput(){openHub('Controls')}
 function isAirMode(){return selectionMode==='air'||selectionMode==='pinchDouble'}
@@ -1337,8 +1374,9 @@ function autoSetup(){
   if(vr){openHub('Alignment');grid=true;}
   toast('Neutral optics and clarity applied');
 }
+const voiceField=document.createElement('input');voiceField.type='text';
 const jarvis=setupJarvis((command,query)=>{
-  if(!active && command!=='calibrate')return;
+  if(!active && command!=='calibrate')return false;
   if(flatO && ['youtube','browser','fullMenu','menu','cast','local','settings'].includes(command))flatOff();
   switch(command){
     case 'calibrate':autoSetup();break;
@@ -1349,10 +1387,22 @@ const jarvis=setupJarvis((command,query)=>{
     case 'cast':acts.psHere();break;
     case 'local':acts.local();break;
     case 'environments':acts.environments();break;case 'games':acts.arcadeMenu();break;
-    case 'cinemaEnv':case 'stationEnv':case 'mountainEnv':case 'underwaterEnv':acts.envSelect({dataset:{id:command.replace('Env','')}});break;
+    case 'environment':acts.envSelect({dataset:{id:query}});break;
+    case 'gameStart':startImmersive(query);break;
+    case 'wikiSearch':searchWiki(query);break;case 'reader':acts.wikiOpenReader();break;case 'help':openHub('Voice commands');break;
+    case 'maximize':acts.maximise({closest:()=>lastWindow.element});break;case 'minimize':acts.minimise({closest:()=>lastWindow.element});break;case 'nextWindow':cycleWindow(1);break;
+    case 'pause':video.pause();ytCmd('pauseVideo');break;case 'play':if(!media.element.hidden||showMedia360)acts.localPlay();else ytCmd('playVideo');break;
+    case 'mute':video.muted=castV.muted=true;ytCmd('mute');break;case 'unmute':video.muted=false;psSound();ytCmd('unMute');break;
+    case 'volumeUp':setVolume(10);break;case 'volumeDown':setVolume(-10);break;
+    case 'gameAction':if(mode==='immersiveGame')immersiveGame.action();else if(mode==='arcade')acts.arcadeShoot();else return false;break;
+    case 'restartGame':if(mode==='immersiveGame')acts.immersiveRestart();else if(mode==='arcade')acts.arcadeRestart();else return false;break;
+    case 'pauseGame':case 'resumeGame':if(mode==='immersiveGame'){immersiveGame.paused=command==='pauseGame';immersiveGame.publish(true)}else if(mode==='arcade'){arcade.paused=command==='pauseGame';arcade.draw()}else return false;break;
+    case 'endGame':if(mode==='immersiveGame'||mode==='arcade'||mode==='game'){setMode('ui');openHub('Games')}else return false;break;
+    case 'qualityLow':case 'qualityBalanced':case 'qualityHigh':case 'qualityAuto':acts.qualityMode({dataset:{id:{qualityLow:'performance',qualityBalanced:'balanced',qualityHigh:'ultra',qualityAuto:'auto'}[command]}});break;
+
     case 'level':acts.levelView();break;
     case 'nextPage':case 'prevPage':if(!hub.element.hidden)acts[command]();break;
-    case 'webSearch':case 'youtubeSearch':openDestination(command==='youtubeSearch'?'youtube':'web',query);break;
+    case 'webSearch':case 'youtubeSearch':if(command==='youtubeSearch'&&!remote.controlled){remoteAddr.value=query;if(parseId(query)){loadYT(parseId(query));front(vid)}else{queuedURL=destinationURL(query,'youtube');openHub('Media');toast('Search ready. Open search on phone or pair desktop.')} }else openDestination(command==='youtubeSearch'?'youtube':'web',query);break;
     case 'menu':if(active)recoverHome();break;
     case 'settings':if(active)openHub('Quick settings');break;
     case 'bring':if(active){lastWindow.userData.dist=settings.depth;lastWindow.userData.viewZoom=1;front(lastWindow);arrangeDock()}break;
@@ -1365,7 +1415,7 @@ const jarvis=setupJarvis((command,query)=>{
 },(enabled,message)=>{
   $('#jarvisStart').textContent=enabled?'Stop Jarvis':'Enable Jarvis';
   $('#jarvisState').textContent=message;voiceState=message;
-  if(active){toast(message);if(!hub.element.hidden)renderHub()}
+  if(active){toast(message);if(!hub.element.hidden&&hubTab==='Voice')hub.element.dispatchEvent(new Event('surfacechange'))}
 });
 $('#jarvisStart').disabled=!jarvis.supported;
 $('#jarvisConsent').onclick=()=>{$('#voiceSetup').close();jarvis.start()};
@@ -1409,24 +1459,24 @@ const owner=b=>b.closest('.panel')?._obj || lastWindow;
 Object.assign(acts,{
   autoSetup,voice:toggleVoice,fullMenu:()=>openHub('Home'),homeMenu:recoverHome,
   closeActive,clearScene,clearObjects,removeObj:removeObject,objectMenu:()=>openHub('Objects'),addObj:()=>{addObject();hub.element.hidden=true},spawnObject:b=>{const o=addObject(+b.dataset.id);if(o){o.position.copy(fwd()).multiplyScalar(1000);o.scale.setScalar(.7);selectedObject=o;hub.element.hidden=true;toast('Object added. Open Home > 3D objects to remove it.')}},
-  voiceMenu:()=>openHub('Voice'),voiceListen:()=>jarvis.start(false),voicePush:()=>jarvis.start(true),voiceStop:()=>jarvis.stop(),
+  voiceMenu:()=>openHub('Voice'),voiceListen:()=>jarvis.start(false),voicePush:()=>jarvis.start(true),voiceStop:()=>jarvis.stop(),voiceTyped:()=>{voiceField.value='';edit(voiceField,()=>jarvis.command(voiceField.value),'Jarvis: type command')},voiceHelp:()=>openHub('Voice commands'),voiceQuick:b=>jarvis.command(b.dataset.id),voiceLang:()=>openHub('Voice language'),voiceFeedback:()=>{jarvis.setSpeak(!jarvis.speaking);toast(jarvis.speaking?'Spoken replies enabled for one-command and typed modes':'Spoken replies disabled');renderHub()},voiceLocale:b=>{jarvis.setLanguage(b.dataset.id);openHub('Voice')},
   comfortToggle:()=>{adjust('comfortView',settings.comfortView?0:1);changed('all');renderHub()},
   selectMethod:b=>selectMethod(b.dataset.id),
   levelView:()=>{rebaseMotion();levelPose(camera.quaternion);camera.updateMatrixWorld();if(vr)openHub('Full menu')},
-  environments:()=>openHub('Environments'),envSelect:b=>{cinema=false;stopSphere();setWorld(b.dataset.id);hub.element.hidden=true;toast(ENVIRONMENTS.find(e=>e[0]===world)[1])},
-  arcadeMenu:()=>openHub('Games'),arcadeStart:b=>startArcade(b.dataset.id),
+  environments:()=>openHub('Environments'),envSelect:b=>{if(mode==='immersiveGame')setMode('ui');cinema=false;stopSphere();if(b.dataset.id==='panorama'&&!environments.hasPanorama()){toast('Choose a 2:1 panorama using a physical file picker tap');$('#panoramaFile').click();return}setWorld(b.dataset.id);hub.element.hidden=true;toast(ENVIRONMENTS.find(e=>e[0]===world)[1])},
+  arcadeMenu:()=>{if(mode==='immersiveGame')setMode('ui');openHub('Games')},classicGames:()=>openHub('Classic arcade'),arcadeStart:b=>startArcade(b.dataset.id),immersiveStart:b=>startImmersive(b.dataset.id),immersiveAction:()=>{immersiveGame.enableAudio();immersiveGame.action()},immersivePause:()=>{immersiveGame.paused=!immersiveGame.paused;immersiveGame.publish(true)},immersiveRestart:()=>{if(immersiveGame.id)startImmersive(immersiveGame.id)},immersiveAudio:()=>{immersiveGame.enableAudio();toast('Sound enabled')},immersiveExit:()=>{setMode('ui');openHub('Games')},
   arcadeRestart:()=>{if(arcade.id)arcade.start(arcade.id)},arcadePause:()=>{arcade.paused=!arcade.paused;arcade.draw()},arcadeAudio:()=>{arcade.enableAudio();toast('Game sound enabled')},arcadeShoot:()=>{arcade.click(arcade.target.x,arcade.target.y)},arcadeExit:()=>{setMode('ui');openHub('Games')},
-  remoteControls:()=>openHub('Browser controls'),remoteOpen:()=>{if(mode==='arcade')setMode('ui');front(ps)},remoteAddr:()=>remoteAddress('web',remote.url||''),remoteYT:()=>remoteAddress('youtube'),
+  remoteControls:()=>openHub('Browser controls'),remoteOpen:()=>{if(mode==='arcade'||mode==='immersiveGame')setMode('ui');front(ps)},remoteAddr:()=>remoteAddress('web',remote.url||''),remoteYT:()=>remoteAddress('youtube'),
   remoteText:()=>{remoteText.value='';edit(remoteText,()=>{if(!remote.send('text',{text:remoteText.value}))toast('Pair the browser first');front(ps)},'Type text for the focused webpage field')},
   remoteEnter:()=>remote.send('key',{key:'Enter'}),remoteBackspace:()=>remote.send('key',{key:'Backspace'}),remoteTab:()=>remote.send('key',{key:'Tab'}),
   remoteBack:()=>remote.send('back'),remoteForward:()=>remote.send('forward'),remoteReload:()=>remote.send('reload'),
   remoteUp:()=>remote.send('scroll',{dy:-520}),remoteDown:()=>remote.send('scroll',{dy:520}),remoteNew:()=>remote.send('newTab'),remoteNext:()=>remote.send('nextTab'),remoteCloseTab:()=>remote.send('closeTab'),
   remoteQueued:()=>{if(queuedURL)remoteNavigate(queuedURL);else toast('No saved address')},
   remoteDisconnect:()=>{remote.close();psSt('Disconnected')},
-  youtubeSite:()=>openDestination('youtube',''),
-  browserSite:()=>vr?remoteAddress('web',remote.url):openDestination('web',browserTools.address.value),
-  webHere:()=>vr?remoteAddress('web',remote.url):browserTools.url()?front(web):browserTools.open('https://en.m.wikipedia.org/wiki/Main_Page'),ytHere:()=>vr?remoteAddress('youtube'):front(vid),
-  watchPhone:()=>flatOn(vid),
+  youtubeSite:()=>remoteAddress('youtube'),ytSearchPhone:()=>{const val=remoteAddr.value||'';if(vr)switchMode(false);openDestination('youtube',val)},mediaHub:()=>openHub('Media'),ytDirectSearch:()=>{if(remote.controlled)remoteAddress('youtube');else{remoteAddr.value='';edit(remoteAddr,()=>{const val=remoteAddr.value;if(parseId(val)){loadYT(parseId(val));front(vid)}else if(vr){queuedURL=destinationURL(val,'youtube');openHub('Media');toast('Search saved. Pair desktop, or open search on phone.')}else openDestination('youtube',val)},'YouTube search or link')}},
+  browserSite:()=>vr?remoteAddress('web',remote.url):openDestination('web',browserTools.address.value),externalBrowser:()=>{if(vr)switchMode(false);openDestination('web',browserTools.address.value)},
+  webHere:()=>openHub('Browser'),ytHere:()=>openHub('Media'),localAddress:()=>edit(browserTools.address,()=>{browserTools.open(browserTools.address.value);if(vr)toast('This website can only be viewed in phone mode. Select Phone view explicitly.')},'Website address or search'),wikiOpenReader:()=>{front(reader);drawReader()},wikiSearch:()=>{readerField.value='';edit(readerField,()=>searchWiki(readerField.value),'Wikipedia topic')},wikiPrev:()=>{readerPage--;drawReader()},wikiNext:()=>{readerPage++;drawReader()},wikiResult:()=>{if(readerResults.length){readerIndex=(readerIndex+1)%readerResults.length;readerPage=0;drawReader()}},wikiOpen:()=>{if(readerResults[readerIndex]){browserTools.open(readerResults[readerIndex].url);toast('Select Phone view for original article')}},
+  watchPhone:()=>{if(!ytId)return acts.videoURL();flatOn(vid)},
   zoomMore:b=>zoomPanel(b.closest('.panel')===hub.element?hub:zoomTarget(),1.2),
   zoomLess:()=>zoomPanel(zoomTarget(),1/1.2),
   pBig:b=>zoomPanel(owner(b),1.2),pSmall:b=>zoomPanel(owner(b),1/1.2),
@@ -1461,17 +1511,17 @@ Object.assign(acts,{
     renderHub();
   },
   pass:()=>{passthrough=!passthrough;setWorld(world);renderHub()},
-  performance:()=>{economical=!economical;renderHub()},perfStats:()=>{stats=!stats;renderHub()},
+  performance:()=>{economical=!economical;renderHub()},graphics:()=>openHub('Graphics'),qualityMode:b=>{graphicsMode=b.dataset.id;environments.setQuality(graphicsMode);economical=graphicsMode==='performance';try{localStorage.setItem('skv-graphics',graphicsMode)}catch{}renderHub();toast('Graphics: '+graphicsMode)},perfStats:()=>{stats=!stats;renderHub()},
   volumeUp:()=>setVolume(10),volumeDown:()=>setVolume(-10),nextWindow:()=>cycleWindow(1),
-  local:()=>{stopSphere();front(media)},chooseVideo:()=>$('#localFile').click(),localPlay:()=>video.paused?video.play().catch(()=>toast('Choose a supported video first')):video.pause(),
+  local:()=>{stopSphere();front(media)},chooseVideo:()=>{$('#localFile').click();toast('If file picker does not open, tap the button physically')},mediaURL:()=>{mediaField.value='';edit(mediaField,()=>onlineMedia(mediaField.value),'Public HTTPS MP4 / WebM / HLS URL')},peerTube:()=>{mediaField.value='';edit(mediaField,()=>onlineMedia(mediaField.value,true),'Public PeerTube video link')},peerSearch:()=>{ptField.value='';edit(ptField,()=>findPeerTube(ptField.value),'Search public PeerTube videos')},peerInstance:()=>{ptHost.value=ptInstance;edit(ptHost,()=>{const u=safeHTTPS(ptHost.value);if(u){ptInstance=u.origin;ptResults=[];ptStatus='Search '+ptInstance;openHub('PeerTube results')}else toast('Enter HTTPS instance URL')},'PeerTube instance address')},peerPlay:b=>{const result=ptResults[+b.dataset.id];if(result)onlineMedia(result.url,true)},seekBack:()=>{if(Number.isFinite(video.duration))video.currentTime=Math.max(0,video.currentTime-10)},seekAhead:()=>{if(Number.isFinite(video.duration))video.currentTime=Math.min(video.duration,video.currentTime+10)},mediaMute:()=>{video.muted=!video.muted;toast(video.muted?'Muted':'Sound on')},localPlay:()=>video.paused?video.play().catch(()=>toast('Choose a supported video or physically tap Play')):video.pause(),
   spherical:()=>{if(!video.videoWidth)return toast('Choose an equirectangular video first');
-    if(!sphere){const tex=new THREE.VideoTexture(video);tex.colorSpace=THREE.SRGBColorSpace;
+    if(!sphere||sphere180){stopSphere();if(sphere){glScene.remove(sphere);sphere.geometry.dispose();sphere.material.map.dispose();sphere.material.dispose()}sphere180=false;const tex=new THREE.VideoTexture(video);tex.colorSpace=THREE.SRGBColorSpace;
       sphere=new THREE.Mesh(new THREE.SphereGeometry(9500,56,32),new THREE.MeshBasicMaterial({map:tex,side:THREE.BackSide}));sphere.geometry.scale(-1,1,1);sphere.material.side=THREE.FrontSide;glScene.add(sphere)}
-    showMedia360=!showMedia360;sphere.visible=showMedia360;if(showMedia360)media.element.hidden=true;toast(showMedia360?'360° video · Open Local cinema to return':'Flat video')},
-  clockHere:()=>front(clock),helpHere:()=>front(info),phoneView:b=>flatOn(owner(b)),
+    showMedia360=!showMedia360;sphere.visible=showMedia360;environments.set(showMedia360?'room':world);if(showMedia360)media.element.hidden=true;toast(showMedia360?'360° video · Open Local cinema to return':'Flat video')},
+  hemisphere:()=>{if(!video.videoWidth)return toast('Choose a monoscopic equirectangular 180° video');stopSphere();if(sphere){glScene.remove(sphere);sphere.geometry.dispose();sphere.material.map.dispose();sphere.material.dispose()}sphere180=true;const tex=new THREE.VideoTexture(video);tex.colorSpace=THREE.SRGBColorSpace;const geom=new THREE.SphereGeometry(9500,48,32,Math.PI,Math.PI);geom.scale(-1,1,1);sphere=new THREE.Mesh(geom,new THREE.MeshBasicMaterial({map:tex,side:THREE.FrontSide}));sphere.rotation.y=Math.atan2(-fwd().x,-fwd().z);glScene.add(sphere);showMedia360=true;environments.set('room');media.element.hidden=true;toast('180° view · Home to exit')},stereoMovie:()=>{stopSphere();media.userData.mediaStereo=media.userData.mediaStereo==='sbs'?'mono':'sbs';media.element.dispatchEvent(new Event('surfacechange'));front(media);toast(media.userData.mediaStereo==='sbs'?'Side-by-side 3D ON · use correctly formatted video':'Standard video')},clockHere:()=>front(clock),helpHere:()=>front(info),phoneView:b=>flatOn(owner(b)),
   videoURL:()=>edit($('#url'),()=>{acts.load();front(vid)},'YouTube link'),
   castInput:()=>edit($('#castCode'),()=>acts.castGo(),'16-character pairing code'),psCode:()=>acts.castInput(),
-  cinema:()=>{cinema=!cinema;setWorld(world);const p=showMedia360?media:lastWindow;if(cinema&&p!==hub){p.userData.dist=1050;front(p)}toast(cinema?'Cinema lighting on':'Cinema lighting off')},
+  cinema:()=>{cinema=false;setWorld(world==='cinema'?'room':'cinema');if(world==='cinema'){media.userData.dist=1450;front(media);maximisePanel(media)}toast(world==='cinema'?'Cinema environment':'Passthrough environment')},
   minimise:b=>{const p=owner(b);p.userData.minimised=true;p.element.hidden=true;if(p===arcadePanel)setMode('ui');saveLayout();toast('Minimised · restore from Windows')},
   maximise:b=>maximisePanel(owner(b)),windowClose:b=>{const p=owner(b);p.userData.minimised=false;p.element.hidden=true;if(p===arcadePanel)setMode('ui');if(p.userData.maxPrev)p.userData.viewZoom=p.userData.maxPrev.zoom;p.userData.maxPrev=null;updateMaxLabel(p);saveLayout();if(p===media){video.pause();stopSphere()}if(p===sp&&spCtl)spCtl.pause();if(p===vid)ytCmd('pauseVideo')},
   saveNow:()=>{saveLayout();toast('Workspace saved')},saveDraw:()=>{acts.keepDraw($('#bKeep'));renderHub()},
@@ -1479,7 +1529,7 @@ Object.assign(acts,{
   brush:()=>{brush=brush===3?1:brush+1;refreshDock();renderHub();toast('Brush ×'+brush)}
 });
 
-const phoneMenu=document.querySelector('#menu');phoneMenu?.append(button('environments','Environments'),button('arcadeMenu','Games'),button('remoteOpen','Remote browser'));
+const phoneMenu=document.querySelector('#menu');phoneMenu?.append(button('environments','Environments'),button('arcadeMenu','Games'),button('remoteOpen','Remote browser'),button('mediaHub','Media hub'),button('voiceMenu','Jarvis commands'),button('graphics','Graphics'));
 const brushButton=button('brush','Brush size');$('#drawBar').append(brushButton);
 const editUrls=button('videoURL','Keyboard');$('#url').parentNode.append(editUrls);
 $('#castCode').parentNode.append(button('castInput','Keyboard'));
@@ -1490,7 +1540,7 @@ function describe(p){
   const toolbar=q(p,'.pctl'),windowRows=toolbar?chunks(Array.from(toolbar.querySelectorAll('button')),3):[];
   if(p===hub){
     const btns=Array.from(q(hub,'.bar').children);const n=btns.findIndex(b=>['prevPage','homeMenu','closeHub'].includes(b.dataset.act));const body=n<0?btns:btns.slice(0,n),footer=n<0?[]:btns.slice(n);
-    const note=hubTab==='Voice'?voiceState:hubTab==='Alignment'?'Align each target. Neutral optics first.':hubTab==='Controls'?'Choose a reliable selection method.':hubTab==='Windows'?'Restore or centre a window':hubTab==='Home'?selectionMode==='pointHold'?'Point and hold to select':selectionMode==='air'?'Point, bend and straighten twice':selectionMode==='pinchDouble'?'Point, pinch and release twice':selectionMode==='dwell'?'Look and hold to select':'Double tap a tile, or aim + confirm':null;
+    const note=hubTab==='Voice'?voiceState:hubTab==='Media'?'Phone videos, PeerTube and desktop casting':hubTab==='PeerTube results'?ptStatus:hubTab==='Browser'?'Read in VR or connect a full desktop browser':hubTab==='Games'?'Immersive games · play seated':hubTab==='Alignment'?'Align each target. Neutral optics first.':hubTab==='Controls'?'Choose a reliable selection method.':hubTab==='Windows'?'Restore or centre a window':hubTab==='Home'?selectionMode==='pointHold'?'Point and hold to select':selectionMode==='air'?'Point, bend and straighten twice':selectionMode==='pinchDouble'?'Point, pinch and release twice':selectionMode==='dwell'?'Look and hold to select':'Double tap a tile, or aim + confirm':null;
     return {title,lines:note?[note]:[],rows:[...chunks(body,2),...chunks(footer,4)]};
   }
   if(p===dock){
@@ -1506,12 +1556,14 @@ function describe(p){
   if(p===info)lines.push(...Array.from(p.element.querySelectorAll('p'),n=>n.textContent));
   if(p===ps){lines.push(q(ps,'.psSt').textContent);if(castV.srcObject)movie=castV}
   if(p===arcadePanel)lines.push(arcadeStatus);
+  if(p===gameHud)lines.push(gameStatus,gameHint);
+  if(p===reader)lines.push(...readerLines);
   if(p===ps){const actions=remote.controlled?['remoteAddr','remoteText','remoteUp','remoteDown','remoteControls','psUnmute','remoteDisconnect']:['psCode','remoteQueued','remoteControls','psUnmute'];return {title,lines,rows:[...chunks(actions.map(a=>q(ps,'[data-act='+a+']')),4),...windowRows],video:movie,moveButton:q(p,'[data-act=moveWindow]')}}
-  if(p===media){if(video.currentSrc)movie=video;else lines.push('Choose a video from this device')}
+  if(p===media){if(video.currentSrc)movie=video;lines.push(lastMediaName||'Choose a local video or online source')}
   if(p===vid || p===web){
-    const actions=p===vid ? ['youtubeSite','psHere','watchPhone']
+    const actions=p===vid ? ['videoURL','youtubeSite','psHere','watchPhone','mediaHub']
       : ['browserSite','psHere','phoneView'];
-    lines.push(p===vid?'Search in remote browser, or cast a computer tab with sound.':browserTools.address.value||'Choose a website or search');
+    lines.push(p===vid?(ytError||'Official YouTube is single-eye phone playback. Cast for both eyes and audio.'):browserTools.address.value||'Choose a website or search');
     const buttons=actions.map(a=>q(p,'[data-act="'+a+'"]'));
     return {title,lines,rows:[...chunks(buttons,3),...windowRows],moveButton:q(p,'[data-act=moveWindow]')};
   }
@@ -1539,7 +1591,7 @@ function gaze(dt){
   airGate.expire(performance.now());if(!airGate.first&&airHighlight)setAirHighlight(null);
   if(tapHighlight&&!tapSelector.pending(tapHighlight)){tapHighlight.classList.remove('armed');tapHighlight=null}
   if(use&&!vr){hx.strokeStyle=target?'#5ee0ff':'#fff';hx.lineWidth=3;hx.beginPath();hx.arc(W/2,H/2,10*settings.cursor,0,Math.PI*2);hx.stroke()}
-  if(vr)headset.point(use?W/2:cur.x,use?H/2:cur.y,W,H,use||cur.on,pinching||!!tapHighlight||!!airHighlight||!!airGate.press,selectionMode==='pointHold'&&cur.on?pointHold.progress:use&&auto?Math.min(1,gazeTime/settings.dwell):dwellT,objects);
+  if(vr)headset.point(use?W/2:cur.x,use?H/2:cur.y,W,H,use||cur.on,pinching||!!tapHighlight||!!airHighlight||!!airGate.press,selectionMode==='pointHold'&&cur.on?Math.max(pointHold.progress,mode==='immersiveGame'?gameHold.progress:0):use&&auto?Math.min(1,gazeTime/settings.dwell):dwellT,objects);
 }
 function confirmTap(target,action){
   if(!target)return;
@@ -1627,10 +1679,12 @@ eyeCanvas.addEventListener('pointerup',e=>{
   if(centred){confirmTap(centred,()=>run(centred));return}
   const centredMedia=mediaHit(W/2,H/2);
   if(centredMedia){confirmTap(centredMedia.panel,()=>mediaAction(centredMedia));return}
+  if(mode==='immersiveGame'){const p=headset.touch(e.clientX,e.clientY,W,H,touchState?.eye??+(e.clientX>=W));immersiveGame.aimFromCamera({x:p.x/W,y:p.y/H});acts.immersiveAction();return}
   confirmTap(emptyTapKey,recoverHome);
 });
 addEventListener('pointercancel',()=>{touchState=secondTouch=null;touchDrag=false;endDrag();touchTip=null});
 addEventListener('keydown',e=>{
+  if(mode==='immersiveGame'&&kb.element.hidden&&e.code==='Space'){e.preventDefault();acts.immersiveAction();return}
   if(mode==='arcade'&&kb.element.hidden&&e.code==='Space'){e.preventDefault();arcade.enableAudio();arcade.click(arcade.target.x,arcade.target.y);return}
   if(vr&&e.key==='Escape'){if($('#voiceSetup').open)return;e.preventDefault();recoverHome();return}
   if(vr&&(e.key==='Enter'||e.code==='Space')&&kb.element.hidden&&mode!=='arcade'){e.preventDefault();if(!activateHead())recoverHome();return}
@@ -1648,14 +1702,15 @@ function loop(now){
   const source=cam.srcObject?.getVideoTracks()[0];
   if(source)source.enabled=(passthrough&&world==='room'&&!cinema)||(!handsPaused&&inputMode!=='head');
   track(now);const tips=handle(dt);
-  const controller=gamepad();if(controller&&!moveState){const a=!!controller.buttons[0]?.pressed,b=!!controller.buttons[1]?.pressed;if(vr&&mode!=='arcade'&&a&&!padA){const target=pick(W/2,H/2);if(target)run(target);else{const h=mediaHit(W/2,H/2);if(h)mediaAction(h)}}if(vr&&b&&!padB)recoverHome();padA=a;padB=b}else{padA=padB=false}
+  const controller=gamepad();if(controller&&!moveState){const a=!!controller.buttons[0]?.pressed,b=!!controller.buttons[1]?.pressed;if(mode==='immersiveGame'&&a&&!padA){acts.immersiveAction()}else if(vr&&mode!=='arcade'&&a&&!padA){const target=pick(W/2,H/2);if(target)run(target);else{const h=mediaHit(W/2,H/2);if(h)mediaAction(h)}}if(vr&&b&&!padB)recoverHome();padA=a;padB=b}else{padA=padB=false}
   if(touchTip)tips.push(touchTip);
   updGame(dt,tips);animObjects(dt,now/1000);environments.update(now/1000);if(mode==='arcade'){const pad=controller;if(pad){arcade.move(THREE.MathUtils.clamp(arcade.target.x+(pad.axes[0]||0)*dt*.65,.04,.96),THREE.MathUtils.clamp(arcade.target.y+(pad.axes[1]||0)*dt*.65,.04,.96));const pressed=!!pad.buttons[0]?.pressed;if(pressed&&!arcade.padDown)arcade.click(arcade.target.x,arcade.target.y);arcade.padDown=pressed}arcade.update(dt);}
+  if(mode==='immersiveGame'){const overUI=cur.on?pick(cur.x,cur.y):pick(W/2,H/2);const ptr=cur.on?{x:cur.x/W,y:cur.y/H}:null;if(!overUI)gameAim=ptr;if(hub.element.hidden){immersiveGame.update(dt,overUI?gameAim:ptr);if(!overUI&&cur.on&&selectionMode==='pointHold'&&['rhythm','bowling3d','hoop3d','mystery'].includes(immersiveGame.id)&&gameHold.update({key:immersiveGame.id,point:[cur.x,cur.y],stamp:lastGood,interval:1100,tolerance:Math.max(14,W*.035),release:Math.max(25,W*.07),allowWithin:true}))immersiveGame.action();else if(overUI||!cur.on)gameHold.cancel()}if(vr&&gameHud.position.clone().normalize().dot(fwd())<.43)place(gameHud,rayDir(W/2,H*.16),gameHud.userData.dist)}
   if(world==='space'&&!cinema)drawEnv();
   if(vr){
     gaze(dt);headset.sync();
     const background=cinema?0:world==='space'?2:world==='room'&&passthrough&&cam.readyState>=2?1:0;
-    headset.render(W,H,background,grid,economical?Math.max(1,renderMax*.55):renderScale,(eye,i)=>{
+    headset.render(W,H,background,grid,graphicsMode==='performance'||economical?Math.max(.75,renderMax*.55):graphicsMode==='balanced'?Math.min(1.4,renderScale):graphicsMode==='ultra'?renderMax:renderScale,(eye,i)=>{
       effectCamera=eye;drawFx(i?0:dt);effectCamera=null;
     });
   }else{
@@ -1672,7 +1727,7 @@ function loop(now){
   raf=requestAnimationFrame(loop);
 }
 let touchTip=null;
-addEventListener('pointerdown',e=>{if(!vr&&mode==='game')touchTip=[e.clientX,e.clientY]});
+addEventListener('pointerdown',e=>{if(!vr&&mode==='game')touchTip=[e.clientX,e.clientY];if(!vr&&mode==='immersiveGame'&&!e.target.closest('button,input,a,.panel')){immersiveGame.aimFromCamera({x:e.clientX/W,y:e.clientY/H});acts.immersiveAction()}});
 addEventListener('pointermove',e=>{if(!vr&&touchTip)touchTip=[e.clientX,e.clientY]});
 addEventListener('pointerup',()=>{touchTip=null});
 
@@ -1713,7 +1768,7 @@ async function start(wantVR,skipCamera=false){
     }
   }
   active=true;$('#start').hidden=true;$('#start').style.display='none';
-  css.render(scene,camera);updCam();layout();loadYT('aqz-KE-bpKQ');
+  css.render(scene,camera);updCam();layout();
   if(!restoreLayout()&&wantVR){for(const p of panels)if(p!==hub&&p!==dock)p.element.hidden=true;setWorld(skipCamera?'space':'room');}if(!wantVR){loadWeather();setInterval(()=>{if(!document.hidden)loadWeather()},15*60*1000)}
   if(wantVR){selectMethod(skipCamera&&['pointHold','air','pinchDouble','pinch'].includes($('#startSelection').value)?'dwell':$('#startSelection').value);switchMode(true)}else{inputMode='combined';selectionMode='single';handsPaused=false;}
   prev=performance.now();raf=requestAnimationFrame(loop);

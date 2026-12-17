@@ -1,35 +1,33 @@
-# SK Vision XR 5 verification
+# XR6 validation report
+Build: 6.0.0 (17 December 2026)
 
-Baseline: previous SK-Vision-XR4.1-Air-Double-Click.zip, based on Dhruvsaini7838/vision at commit 8d9da6d. Upstream MIT license and attribution are retained.
+## Completed checks
 
-## Verified in this update
-- Fresh-frame point-and-hold units verify dwell interval, stable target, movement reset, post-selection lock, target replacement lock, tracking gaps, and no duplicate frame advancement.
-- Placement unit tests verify no drop at the starting position and completion only after distinct movement and a stable hold.
-- VR browser smoke test uses synthetic tracked hand landmarks through the actual hand handler. It verifies the visible progress ring and selection of the first target, no repeated click on a new menu beneath a stationary pointer, Move activation, no drop at the origin, movement and stable drop, Smaller/Larger changes to rendered window width, Maximise/Restore, Minimise/Restore via Windows, cancellation by pointing at Cancel move, and rollback on sustained tracking loss.
-- Default startup selection is Point and hold. Camera-free launch falls back to head-gaze mode; legacy selection modes remain optional.
-- This verifies the behaviour of application code using synthetic samples, not actual iPhone tracking quality or physical headset performance.
+- All changed JS/MJS files parse with Node.js `--check`.
+- `npm test` passes the original tracking and placement suites and new XR6 logic suites:
+  - Pinch thresholds and repeat prevention, air double click, fresh-frame point/hold, relocation gating and URL validation.
+  - Construct all 12 environment options with real Three.js objects, verify visibility and batching, run scenery animations, test photo texture creation.
+  - Construct all 8 immersive 3D games with a Three.js scene and camera, invoke gameplay updates and action, verify disposal, score in Hoop Arena, Bowling Pro and Mystery Escape.
+  - Expanded Jarvis command grammar, one command completion, microphone denial state, text command fallback with simulated SpeechRecognition.
+  - YouTube URL validation, public PeerTube stream selection and instance search and Wikipedia pagination with mocked API responses. These checks do not prove live external endpoint availability.
+- Service worker local resource list verified against archive files.
 
-- Unit tests cover 3D index straightness, air-click arming and release, two clicks on the same target, stale landmark rejection, long held curls, loss of hand tracking and expired pairs.
-- Browser smoke tests feed synthetic MediaPipe-style hand landmarks through the actual VR hand handler. A stationary pointing finger does nothing. The first index bend-and-release only arms; the second activates the target. Double pinch activates too. Hand loss cancels the first click.
-- Live real hand detection, index flex thresholds, speed and accuracy were not verified on a physical phone. Air double-click requires a functioning rear camera and loaded hand-tracking model.
-- JavaScript syntax checks for the root, companion and test modules.
-- Unit tests: double-tap arming, identical target requirement, timeout, one-shot activation; pinch gating, tracking-loss cancellation; destination validation; Jarvis calibration, close and clear command parsing.
-- Browser smoke tests with Chrome for Testing 131 headless, served at a GitHub Pages-style subpath. Test-only frame scheduling is deterministic, microphone recognition is mocked, fullscreen is disabled for headless tests, and external sites are blocked. Real browser pointer events are used for menu activation. This checks interaction logic, not physical mobile performance.
-- Headset startup without camera, saved calibration, initial comfort mode and default non-automatic selection. Aiming at a tile for over a second does not activate it in double-tap mode; explicit dwell mode does.
-- First tap arms a tile, second tap selects; deliberate right-eye double-tap opens the headset keyboard without an external URL prompt.
-- Physical recovery buttons for closing/removing 3D objects, clearing the workspace and applying neutral optical settings, plus mocked Jarvis calibration command.
-- All four immersive environments produced matching, nonempty left and right eye pixel samples using the default comfort renderer.
-- All six arcade games load; hoop and drums scoring, actual screen-coordinate tap in Drums, and explicit headset exit.
-- Destination queued before mocked pairing, navigation and scroll messages sent to the mock browser connection.
-- Startup using a synthetic rear camera stream. No uncaught application exceptions detected in the interaction test.
+## Not verified on actual hardware
 
-## Limitations and device checks still required
-- The app cannot measure the headset's physical focal distance, lens spacing, lens distortion profile, the user's eyesight or eye positions. The startup preset neutralizes software offsets and duplicates the center camera view. True binocular stereo is optional; matching-eye comfort mode reduces stereoscopic depth. Incorrect physical fit can still produce blur or double vision.
-- Headset buttons or Bluetooth controllers must generate input events that the mobile browser supports. If the display is inaccessible, configure opt-in head gaze before inserting the phone and allow device motion.
-- Continuous voice recognition depends on the actual browser, speech service and microphone permission. The smoke test injects recognized speech; it does not test live speech recognition on an iPhone or Android phone.
-- Arbitrary websites still require the existing desktop companion. The unchanged XR3 companion previously passed loopback browser integration, but live cross-device pairing, external websites, capture audio, DRM and third-party services were not retested in XR4.
-- Phone fit, real motion/gesture accuracy, frame rate, temperature, battery and long-duration comfort require physical hardware testing. A synthetic camera proves startup, not camera quality.
-- No native APK, proprietary headset code or positional 6DoF tracking is included.
+The expanded `npm run smoke` suite is included and tests the old XR5 interaction paths plus new environments and games. It could not execute here: the installed Chromium launcher points at a missing executable; the alternate browser could not connect to the local test server. No real rendered screenshot, optical calibration, actual iOS speech recognition, live YouTube/PeerTube playback, remote capture/audio, WebRTC connection or phone performance has been validated for this release. XR5 gesture algorithms are retained, with new game-specific point-hold handling.
 
-## Repeat tests
-Run node tests/unit.mjs. For browser smoke tests, set CHROME_PATH to a Chromium-compatible executable and run node tests/headset-smoke.mjs. Some headless builds can stall on continuous WebGL rendering, so the harness controls frame scheduling and explicitly renders for pixel checks.
+No claim of console-grade realism or universal embedded browser support is made. The scenes use original procedural geometry and textures. Graphics presets and local photo imports are provided to tune visuals.
+
+## Device acceptance checklist
+
+1. Upload the complete archive contents to the GitHub Pages repo root, including the new JS, sw.js, .nojekyll, vendor, companion and tests folders. Confirm XR 6 on launch.
+2. Start in Safari on iPhone and Chrome on Android. Grant permissions when requested. Check auto clarity, point-and-hold, menu, window placement, resize, close and recovery.
+3. From Home open Games. Test all eight new games and Classic arcade. Verify aim, action, pause, restart, exit, score and best score. Verify a stationary pointer does not repeatedly trigger UI. Check graphics Performance/Balanced/Auto/Ultra.
+4. Select each environment and rotate head while seated. Check both lenses for clear alignment. Import a personal 2:1 photo. Confirm Home exits safely.
+5. Enable Jarvis from a real tap before inserting phone. Say “Hey Jarvis, open games” then “Hey Jarvis, play Neon Drift”. Test one command, typed command and quick shortcuts if speech fails. Confirm mic status and stop command.
+6. Play a known compatible local MP4, public direct media URL and public PeerTube link. Try search from a reachable instance. Test play/pause, seek and local 180°, 360° and correctly encoded SBS video. Check CORS errors and fallback messages.
+7. Enter a YouTube link. Verify explicit Watch on phone opens only the normal official player. Test a permitted video and playback controls. Confirm that selecting YouTube itself does not unexpectedly exit headset.
+8. Start the isolated companion on a laptop. Approve only your phone. Browse a known site with clicks and scrolling. Select the dedicated content tab for live capture, tick audio; verify video, sound, input and fallback on switching tabs. Test the separate view-only cast.
+9. Test offline shell only after a successful online load. Hand-tracking models and speech services need internet unless browser already cached the required components.
+
+If the browser smoke test is available on your laptop: run `npm test` then `npm run smoke` with a supported Chrome/Chromium binary (set CHROME_PATH if needed). Use the included companion check against a running local companion in headless test mode.

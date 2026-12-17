@@ -3,11 +3,11 @@ export function sender({kind,onCommand,onPair,onExit,state}){
   let code=Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>b.toString(16).padStart(2,'0')).join('');
   document.querySelector('#code').textContent=code;
   const peer=new Peer('skvxr-'+code,{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'}]}});
-  let pending=null,connection=null,call=null,stream=null;
+  let pending=null,connection=null,call=null,stream=null,shareTimer=0;
   const approve=document.querySelector('#approve'),reject=document.querySelector('#reject');
   const setPending=c=>{pending=c;approve.disabled=reject.disabled=!c};
   function send(type,data={}){if(connection?.open)connection.send({type,...data})}
-  function share(s){stream=s;if(!connection?.open||!stream)return;call?.close();setTimeout(()=>{if(connection?.open&&stream)call=peer.call(connection.peer,stream)},300)}
+  function share(s){stream=s;clearTimeout(shareTimer);if(!connection?.open||!stream)return;call?.close();const target=connection,source=stream;shareTimer=setTimeout(()=>{if(connection===target&&target.open&&stream===source)call=peer.call(target.peer,source)},300)}
   peer.on('open',()=>state('Ready. Enter the pairing code on your phone.'));
   peer.on('error',e=>state('Connection error: '+e.type));
   peer.on('connection',c=>{
